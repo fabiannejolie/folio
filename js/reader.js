@@ -459,7 +459,7 @@ export class Reader {
       if (this.picked) this.app.ui.placePicked();
       this.zoomSettleAt = time + 0.3;
     }
-    this.app.ui.syncZoom(this.zoom / (this.alone || 1), this.zoomTarget > ZOOM.min, this.zoomTarget < ZOOM.max);
+    if (this.phase === 'reading') this.app.ui.syncZoom(this.zoom / (this.alone || 1), this.zoomTarget > ZOOM.min, this.zoomTarget < ZOOM.max);
     if (this.zoomSettleAt && time > this.zoomSettleAt) {
       this.zoomSettleAt = 0;
       if (this.refit && !this.zoomed) this.resize();
