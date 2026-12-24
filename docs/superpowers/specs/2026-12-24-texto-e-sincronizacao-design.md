@@ -66,10 +66,10 @@ No PDF, o texto vai como imagem em alta resolução: sai igual à tela em qualqu
 - Usa `properties`, não `appProperties`: estas só são lidas pelo mesmo client ID, e site e app têm um cada.
 - Limite conhecido: abrir o livro num aparelho parado há dias e virar uma página antes de a rodada terminar faz valer a página dele.
 
-### A confirmar com a conta de verdade
+### Confirmado com a conta de verdade (2026-12-24)
 
-- Que `drive.file` mostra ao site os arquivos criados pelo app e vice-versa (mesmo projeto, client IDs diferentes). Se não mostrar,
-  o app passa a pedir a permissão em nome do client ID do site.
+- `drive.file` mostra ao site os arquivos criados pelo app e vice-versa (mesmo projeto, client IDs diferentes): um livro do
+  tablet chegou ao site e dois do site chegaram ao tablet, com as anotações, sem cópias repetidas no Drive.
 
 ### O que havia a confirmar antes de programar
 
