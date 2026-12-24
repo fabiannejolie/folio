@@ -294,6 +294,17 @@ body[data-mode='shelf'] #bar-name {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.tray-zoom {
+  display: flex;
+  align-items: center;
+}
+#rb-zoom {
+  min-width: 58px;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
 #rb-pages i {
   font-style: normal;
   color: var(--text2);
@@ -1756,6 +1767,17 @@ body[data-mode='reading'] #empty {
 }
 
 /* ------------------------------------------------------------------ narrow, and still */
+/* no room for all of it: leaves turn by hand, and two fingers zoom */
+@media (max-width: 860px) {
+  #tray:has(#rb-back:not([hidden])) :is(#rb-prev, #rb-next) {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .tray-zoom {
+    display: none;
+  }
+}
 @media (max-width: 640px) {
   #tray {
     left: 8px;

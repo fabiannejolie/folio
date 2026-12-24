@@ -45,6 +45,9 @@ export class UI {
     on('rb-redo', () => r().undo(true));
     on('rb-mag', () => this.app.toggleMagnifier());
     on('rb-pages', () => this.toggleGoto());
+    on('rb-out', () => r().setZoom(r().zoomStep(1 / 1.25)));
+    on('rb-in', () => r().setZoom(r().zoomStep(1.25)));
+    on('rb-zoom', () => r().fullPage());
     on('bar-name', () => {
       if (this.app.reader.isOpen) this.openBook();
       else this.openShelfPanel(this.app.shelf.rows[this.app.shelf.r]);
@@ -257,6 +260,18 @@ export class UI {
     $('rb-redo').disabled = !s.redo;
     this.syncTools(s.tool);
     if (this.popped && this.popped.id === 'goto') this.syncGoto();
+  }
+
+  /** How large the pages are, 1 as they lie at rest, and whether they can go further out or in. */
+  syncZoom(size, out, further) {
+    const text = `${Math.round(size * 100)}%`;
+    const b = $('rb-zoom');
+    if (b.textContent !== text) {
+      b.textContent = text;
+      nameIt(b, `Zoom ${text}, back to 100%`);
+    }
+    $('rb-out').disabled = !out;
+    $('rb-in').disabled = !further;
   }
 
   /** After a jump: `page` is where you were reading, to go back to (null: you are there). */

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './anim.js';
 import { FLAG } from './markers.js';
-import { DEG } from './reader-common.js';
+import { DEG, ZOOM } from './reader-common.js';
 
 const ROOM = { side: 8, top: 10, bottom: 8 }; // px round a page alone
 const WORTH = 1.3; // one page has to come out this much larger, or both stay
@@ -95,6 +95,14 @@ export class View {
     this.panTarget.set(x, y);
     this.panSoft = SOFT.slide;
     this.app.invalidate();
+  }
+
+  /** The same, and one page again where one fills the screen, though both were asked for. */
+  fullPage() {
+    this.dropPicked();
+    this.both = false;
+    this.home();
+    this.updateBar();
   }
 
   /** The page you are at. */
@@ -349,7 +357,7 @@ export class View {
   /** The zoom a step of `k` leads to; past the whole book or a page's own size, in or out, it stops there first. */
   zoomStep(k) {
     const z0 = this.zoomTarget;
-    const z1 = clamp(z0 * k, 0.85, 4);
+    const z1 = clamp(z0 * k, ZOOM.min, ZOOM.max);
     if (this.alone) {
       if (!this.both && z1 < this.alone * 0.999) {
         if (z0 > this.alone * 1.001) return this.alone;

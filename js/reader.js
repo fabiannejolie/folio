@@ -17,7 +17,7 @@ import { openPdf, renderQueue, readOutline } from './pdfdoc.js';
 import * as pagestore from './pagestore.js';
 import { canvasTexture, standInPage } from './textures.js';
 import * as store from './store.js';
-import { DEG, _N, _P, _T, _U, _e, _m, _q, _v, _w } from './reader-common.js';
+import { DEG, ZOOM, _N, _P, _T, _U, _e, _m, _q, _v, _w } from './reader-common.js';
 import { ReaderFit } from './reader-fit.js';
 import { Pages } from './pages.js';
 import { Turning } from './turning.js';
@@ -459,6 +459,7 @@ export class Reader {
       if (this.picked) this.app.ui.placePicked();
       this.zoomSettleAt = time + 0.3;
     }
+    this.app.ui.syncZoom(this.zoom / (this.alone || 1), this.zoomTarget > ZOOM.min, this.zoomTarget < ZOOM.max);
     if (this.zoomSettleAt && time > this.zoomSettleAt) {
       this.zoomSettleAt = 0;
       if (this.refit && !this.zoomed) this.resize();
