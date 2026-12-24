@@ -1,0 +1,20 @@
+{
+  "name": "folio-android",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "web": "node scripts/web.mjs",
+    "sync": "npm run web && cap sync android",
+    "apk": "npm run sync && node scripts/apk.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

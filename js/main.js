@@ -1623,7 +1623,7 @@ app.init().catch((err) => {
 
 // Offline support. Service workers need a secure context (https:// or localhost); add ?dev to the URL
 // while editing the app so a cached copy never shadows your changes.
-if ('serviceWorker' in navigator && window.isSecureContext) {
+if ('serviceWorker' in navigator && window.isSecureContext && !window.Capacitor?.isNativePlatform()) {
   if (!new URLSearchParams(location.search).has('dev')) navigator.serviceWorker.register('sw.js').catch(() => {});
   else
     // ?dev: let go of a worker registered on an earlier visit, so its cache can't serve old files
