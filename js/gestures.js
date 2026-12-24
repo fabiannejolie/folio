@@ -91,7 +91,7 @@ export class Gestures {
     if (!this.active) return;
     const ts = e.timeStamp || performance.now();
     // palm rejection: while the Pencil writes (and a moment after), a resting hand is not a gesture
-    const hand = e.pointerType === 'touch' && !!this.tool && this.app.penSeen;
+    const hand = e.pointerType === 'touch' && !!this.tool && this.tool !== 'text' && this.app.penSeen;
     const just = hand && ts - this.penUpAt < HAND.just;
     if (hand && ((this.drawing && this.drawing.pen) || (just && !this.zoomed) || Math.max(e.width || 0, e.height || 0) > HAND.palm)) return;
     if (e.pointerType === 'pen' && this.tool && this.phase === 'reading') {
@@ -113,6 +113,7 @@ export class Gestures {
       if (this.gesture && this.gesture.mode === 'catch') this.brakeAll(false);
       if (this.drawing) {
         this.ink.cancel();
+        if (this.drawing.mode === 'text') this.texting.drop(this.drawing, true);
         this.drawing = null;
       }
       this.releaseDrag(true);
@@ -146,7 +147,14 @@ export class Gestures {
       else this.dropPicked();
     }
 
-    const drawing = this.tool && (e.pointerType !== 'touch' || !this.app.penSeen);
+    // to type, a page is touched as ever (it turns, it moves), but a tap writes there and a text already there comes along
+    const typing = this.tool === 'text';
+    if (typing) {
+      const hit = this.hitPage(e.clientX, e.clientY);
+      this.drawing = hit && this.texting.grab(e, hit);
+      if (this.drawing) return;
+    }
+    const drawing = this.tool && !typing && (e.pointerType !== 'touch' || !this.app.penSeen);
     if (drawing) {
       const hit = this.hitPage(e.clientX, e.clientY);
       if (hit) {
@@ -183,7 +191,7 @@ export class Gestures {
     }
     const hit = this.hitPage(e.clientX, e.clientY);
     this.armHold(hit, p);
-    if (hit && hit.uvx > 0.78 && !zoomed && !this.fan) {
+    if (hit && hit.uvx > 0.78 && !zoomed && !this.fan && !typing) {
       // grabbed near the fore-edge: lift the leaf right away
       const dir = hit.front ? +1 : -1;
       if (this.startDrag(dir, e.clientX, e.clientY)) {
@@ -251,6 +259,7 @@ export class Gestures {
     }
     if (this.drawing) {
       if (e.pointerId !== this.drawing.id) return;
+      if (this.drawing.mode === 'text') return this.texting.drag(this.drawing, e);
       // the Pencil reports at 240 Hz; take every sample the browser coalesced into this event
       const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
       for (const ev of evs.length ? evs : [e]) {
@@ -361,6 +370,7 @@ export class Gestures {
     if (this.drawing) {
       if (e.pointerId !== this.drawing.id) return;
       if (this.drawing.pen) this.penUpAt = e.timeStamp || performance.now();
+      if (this.drawing.mode === 'text') this.texting.drop(this.drawing, e.type === 'pointercancel');
       if (this.drawing.mode === 'ink') this.ink.end();
       if (this.drawing.mode === 'follow') this.followEnd(e.type !== 'pointercancel');
       this.drawing = null;
@@ -423,6 +433,8 @@ export class Gestures {
       return;
     }
     this.app.clearPeek();
+    const spot = this.tool === 'text' && this.hitPage(x, y);
+    if (spot) return this.texting.edit(spot.page, spot.u, spot.v);
     const now = at || performance.now();
     // Twice on the text: closer, or back. The first tap has been answered already (nobody waits for a page to turn), so
     // the second takes that back. In the outer margins every tap turns, however fast they come; and so it does while

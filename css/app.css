@@ -13,6 +13,12 @@
   src: url('../fonts/folio-serif-italic.woff2') format('woff2');
   font-display: swap;
 }
+/* (words typed onto the page: js/handtext.js) */
+@font-face {
+  font-family: 'Caveat';
+  src: url('../fonts/caveat.woff2') format('woff2');
+  font-display: swap;
+}
 /* (the great titles over the shelf, which the canvas draws: js/titles.js) */
 @font-face {
   font-family: 'Folio Display';
@@ -726,7 +732,39 @@ input[type='range']::-moz-range-thumb {
   color: #fff;
 }
 
+/* typing onto the page: the field over its spot, and its bar */
+#writing {
+  position: fixed;
+  z-index: 12;
+  box-sizing: content-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  outline: 1px dashed rgb(120 110 90 / 0.55);
+  outline-offset: 5px;
+  background: none;
+  font-family: 'Caveat', cursive;
+  transform-origin: 0 0;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#writing[hidden] {
+  display: none;
+}
+#writing-bar .dots {
+  display: flex;
+}
+#writing-bar [aria-checked='true'] .dot {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 /* what can be done with words picked up */
+#writing-bar,
 #picked {
   display: flex;
   padding: 0 3px;
@@ -735,9 +773,11 @@ input[type='range']::-moz-range-thumb {
   z-index: 13;
   --from: 5px;
 }
+#writing-bar[hidden],
 #picked[hidden] {
   display: none;
 }
+#writing-bar .dot,
 #picked .dot {
   width: 24px;
   height: 24px;
@@ -1769,7 +1809,7 @@ body[data-mode='reading'] #empty {
 /* ------------------------------------------------------------------ narrow, and still */
 /* no room for all of it: leaves turn by hand, and two fingers zoom */
 @media (max-width: 860px) {
-  #tray:has(#rb-back:not([hidden])) :is(#rb-prev, #rb-next) {
+  #tray:has(#rb-back:not([hidden])) :is(#rb-prev, #rb-next, #rb-mag) {
     display: none;
   }
 }
@@ -1796,18 +1836,21 @@ body[data-mode='reading'] #empty {
     margin: 0;
   }
   .tray-tools button {
-    width: 42px;
+    width: 36px;
   }
   .tray-tools canvas {
-    left: -3px;
+    left: -6px;
+  }
+  #writing-bar .ib {
+    min-width: 36px;
   }
   /* (with a way back or a redo beside them, everything moves up a little) */
-  #tray:has(#rb-back:not([hidden]), #rb-redo:not([hidden])) :is(.tray-tools button, #rb-undo, #rb-redo) {
-    width: 35px;
-    min-width: 35px;
+  #tray:has(#rb-back:not([hidden]), #rb-redo:not([hidden])) :is(.tray-tools button, #rb-text, #rb-undo, #rb-redo) {
+    width: 30px;
+    min-width: 30px;
   }
   #tray:has(#rb-back:not([hidden]), #rb-redo:not([hidden])) .tray-tools canvas {
-    left: -6px;
+    left: -9px;
   }
   #tray:has(#rb-back:not([hidden]), #rb-redo:not([hidden])) #rb-pages {
     min-width: 48px;

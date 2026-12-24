@@ -20,6 +20,7 @@ import * as store from './store.js';
 import { DEG, ZOOM, _N, _P, _T, _U, _e, _m, _q, _v, _w } from './reader-common.js';
 import { ReaderFit } from './reader-fit.js';
 import { Pages } from './pages.js';
+import { Texting } from './texting.js';
 import { Turning } from './turning.js';
 import { Gestures } from './gestures.js';
 import { View } from './reader-view.js';
@@ -68,6 +69,7 @@ export class Reader {
     this.active = false;
     this.phase = null;
     this.tool = null;
+    this.texting = new Texting(this);
     this.zoom = 1;
     this.zoomTarget = 1;
     this.zoomV = { v: 0 };
@@ -261,6 +263,7 @@ export class Reader {
     clearTimeout(this._saveT);
     this.saveSpread(); // (as long as it is known where you were)
     if (this.follow) this.followEnd();
+    this.texting.done();
     this.ink && this.ink.cancel();
     this.closeText();
     this.tool = null;
@@ -289,6 +292,7 @@ export class Reader {
     clearTimeout(this._saveT);
     this.finishFlights(true);
     this.saveSpread();
+    this.texting.done();
     this.ink.cancel();
     this.ink.saveNow();
     const c = (this.held = document.createElement('canvas'));
@@ -459,6 +463,7 @@ export class Reader {
       if (this.picked) this.app.ui.placePicked();
       this.zoomSettleAt = time + 0.3;
     }
+    this.texting.place();
     if (this.phase === 'reading') this.app.ui.syncZoom(this.zoom / (this.alone || 1), this.zoomTarget > ZOOM.min, this.zoomTarget < ZOOM.max);
     if (this.zoomSettleAt && time > this.zoomSettleAt) {
       this.zoomSettleAt = 0;
@@ -929,6 +934,7 @@ export class Reader {
   /** The app is being closed or put away: the last strokes and your place go in now. */
   saveNow() {
     if (!this.active) return;
+    this.texting.done();
     if (this.ink) this.ink.saveNow();
     if (!this._saveT) return;
     clearTimeout(this._saveT);
@@ -956,6 +962,7 @@ export class Reader {
 
   // =============================================================== tools & bar
   setTool(tool) {
+    this.texting.done();
     this.tool = this.tool === tool ? null : tool;
     if (!this.tool) this.app.ui.toggleInkPop(false);
     this.hover.target = 0;
@@ -1157,6 +1164,9 @@ export class Reader {
         return true;
       case 'e':
         this.setTool('eraser');
+        return true;
+      case 't':
+        this.setTool('text');
         return true;
       case 'b':
         this.toggleBookmark();

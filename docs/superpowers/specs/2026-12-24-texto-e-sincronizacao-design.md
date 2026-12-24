@@ -27,7 +27,7 @@ Abaixo de 768 px de largura os botões somem por falta de espaço; ali o zoom co
 | Converter o texto em traços de caneta | Quase nada muda; não dá para editar depois | Descartado |
 | Usar as notas adesivas do PR #8 do original | Pronto; mas é um papelzinho, não texto na página | Descartado |
 
-No PDF, as letras vão como contornos: a aparência não depende de fontes, mas o texto pode não ser pesquisável.
+No PDF, o texto vai como imagem em alta resolução: sai igual à tela em qualquer aparelho, mas não é pesquisável.
 
 ## 3. Sincronização
 

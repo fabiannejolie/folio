@@ -45,6 +45,11 @@ export class UI {
     on('rb-redo', () => r().undo(true));
     on('rb-mag', () => this.app.toggleMagnifier());
     on('rb-pages', () => this.toggleGoto());
+    on('rb-text', () => {
+      this.closePopovers();
+      r().setTool('text');
+      this.pokeChrome();
+    });
     on('rb-out', () => r().setZoom(r().zoomStep(1 / 1.25)));
     on('rb-in', () => r().setZoom(r().zoomStep(1.25)));
     on('rb-zoom', () => r().fullPage());

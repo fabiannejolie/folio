@@ -4,6 +4,7 @@
 // Strokes carry everything needed to draw them, so changing the tool settings later never changes old marks:
 //   { tool, pts: [u, v, …], w (base width, fraction of page width), c: [r, g, b], a (alpha),
 //     tip: 'round' | 'chisel', wf: [width factor per point] }
+// (words typed onto the page are marks among them: handtext.js)
 // A pencil stroke also has gf: [how much of the paper's tooth the graphite covers, per point, 0…1] and g (its
 // lead grade). Strokes saved before pressure existed have only { tool, w, pts } and draw as they always did.
 //
@@ -13,6 +14,7 @@
 
 import * as THREE from 'three';
 import * as store from './store.js';
+import { drawText, handReady, hitText, shifted } from './handtext.js';
 
 // ------------------------------------------------------------------ inks & settings
 export const PEN_COLORS = [
@@ -58,7 +60,7 @@ export const PENCIL_COLORS = [
   { id: 'blue', rgb: [44, 84, 170], a: 0.9, name: 'Blue' },
 ];
 
-export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker' };
+export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker', text: 'text' };
 const BASE_W = { pen: 2.4 / 1024, marker: 21 / 1024 };
 // ranges for the settings sliders (size is a multiple of the base width)
 export const RANGES = {
@@ -74,6 +76,7 @@ const DEFAULTS = {
   pink: { color: 'pink', size: 1, pressure: 0.35, opacity: 1, tip: 'chisel', smooth: 0.35, lines: true },
   yellow: { color: 'yellow', size: 1, pressure: 0.35, opacity: 1, tip: 'chisel', smooth: 0.35, lines: true },
   eraser: { size: 1 },
+  text: { color: 'ink', size: 1 },
 };
 const LS_KEY = 'folio.ink.v1';
 
@@ -110,8 +113,8 @@ class InkSettings {
     const id = this.get(tool).color;
     return MARKER_COLORS.find((c) => c.id === id) || MARKER_COLORS[0];
   }
-  penColor() {
-    const id = this.v.pen.color;
+  penColor(tool = 'pen') {
+    const id = this.v[tool].color;
     return PEN_COLORS.find((c) => c.id === id) || PEN_COLORS[0];
   }
   pencilGrade() {
@@ -207,6 +210,7 @@ export class InkLayer {
     this.over = null; // what is picked up, or about to be highlighted: { page, wash: [boxes], ends, strokes, box }
     this.undoStack = [];
     this.redoStack = [];
+    this.lifted = null; // a text held in the hand, or being written in: not drawn among the others
     this.live = null; // { page, stroke, kind, sens, k, su, sv, sp, ru, rv, rp }
     this.saveTimers = new Map();
     this.onTexture = onTexture; // (page) => void — tell the reader a texture appeared / changed
@@ -214,7 +218,9 @@ export class InkLayer {
   }
 
   async load() {
-    this.marks = await store.getMarks(this.bookId);
+    const marks = await store.getMarks(this.bookId);
+    if ([...marks.values()].some((l) => l.some((s) => s.tool === 'text'))) await handReady();
+    this.marks = marks;
   }
 
   count() {
@@ -411,7 +417,7 @@ export class InkLayer {
     const all = (x) => {
       x.clearRect(0, 0, W, H);
       drawFinds(x, this.finds.get(page), W, H);
-      for (const s of this.marks.get(page) || []) drawStroke(x, s, W, H);
+      for (const s of this.marks.get(page) || []) if (s !== this.lifted) drawStroke(x, s, W, H);
     };
     if (l.base) {
       if (l.baseDirty) all(l.bctx);
@@ -491,6 +497,38 @@ export class InkLayer {
     this.last = { page, at: performance.now() };
     this.invalidate(page);
     this.save(page);
+  }
+
+  // -------------------------------------------------------------- words typed onto the page (texting.js)
+  /** The text at (u, v), the topmost. */
+  textAt(page, u, v) {
+    return (this.marks.get(page) || []).findLast((s) => s.tool === 'text' && hitText(s, u, v, 0.008, this.aspect)) || null;
+  }
+
+  /** Take a text off the page for now (null: back it goes, wherever it was). */
+  lift(page, mark) {
+    if (this.lifted === mark) return;
+    this.lifted = mark;
+    if (!mark) this.setOver(null);
+    this.invalidate(page);
+  }
+
+  /** The lifted text, so far from its place. */
+  carry(page, du, dv) {
+    this.setOver({ page, strokes: [{ ...this.lifted, pts: shifted(this.lifted.pts, du, dv) }] });
+  }
+
+  /** One text for another (either may be null): one thing to undo. */
+  swap(page, gone, mark) {
+    this.lifted = null;
+    this.setOver(null);
+    if (gone || mark) {
+      const op = { type: 'swap', page, strokes: mark ? [mark] : [], gone: gone ? [gone] : [] };
+      this.did(op);
+      this.marks.set(page, exchange(this.marks.get(page), op.gone, op.strokes));
+      this.save(page);
+    }
+    this.invalidate(page);
   }
 
   // -------------------------------------------------------------- drawing
@@ -618,7 +656,7 @@ export class InkLayer {
     const keep = [];
     const gone = [];
     for (const s of list) {
-      if (hitStroke(s, u, v / a, radius + (s.w * maxOf(s.wf)) / 2, a)) {
+      if (s.tool === 'text' ? hitText(s, u, v, radius, a) : hitStroke(s, u, v / a, radius + (s.w * maxOf(s.wf)) / 2, a)) {
         gone.push(s);
       } else keep.push(s);
     }
@@ -660,8 +698,8 @@ export class InkLayer {
     if (!op) return null;
     to.push(op);
     const list = this.marks.get(op.page) || [];
-    const own = new Set(op.strokes);
-    this.marks.set(op.page, op.type === take ? list.filter((s) => !own.has(s)) : list.concat(op.strokes));
+    const back = op.type === take || (op.type === 'swap' && take === 'add'); // its strokes go, and what they replaced returns
+    this.marks.set(op.page, back ? exchange(list, op.strokes, op.gone) : exchange(list, op.gone, op.strokes));
     this.invalidate(op.page);
     this.save(op.page);
     return op.page;
@@ -740,6 +778,11 @@ function drawWash(ctx, wash, ends, W, H) {
     ctx.arc(e.x * W, k ? e.y1 * H + 0.16 * h : e.y0 * H - 0.16 * h, Math.max(5, 0.24 * h), 0, Math.PI * 2);
     ctx.fill();
   });
+}
+
+/** A page's marks without some of them, and with others. */
+function exchange(list = [], out = [], put = []) {
+  return list.filter((s) => !out.includes(s)).concat(put);
 }
 
 function overBox(o, aspect) {
@@ -963,6 +1006,7 @@ export function strokePolygons(s, W, H) {
 export function drawStroke(ctx, s, W, H, clip = null) {
   const look = strokeLook(s);
   if (!s.pts || s.pts.length < 2) return;
+  if (look.kind === 'text') return drawText(ctx, s, W, H);
   if (look.kind === 'pencil') return drawGraphite(ctx, s, look, W, H, clip);
   const polys = strokePolygons(s, W, H);
   ctx.save();

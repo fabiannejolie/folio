@@ -84,7 +84,7 @@ export class InkUI {
 
   inkRgb(tool) {
     if (tool === 'eraser') return [0, 0, 0];
-    if (tool === 'pen') return inkSettings.penColor().rgb;
+    if (tool === 'pen' || tool === 'text') return inkSettings.penColor(tool).rgb;
     if (tool === 'pencil') return inkSettings.pencilColor().rgb || inkSettings.pencilGrade().rgb;
     return hexRgb(inkSettings.markerColor(tool).ui);
   }
@@ -100,13 +100,14 @@ export class InkUI {
     if (tool) this.body.dataset.tool = tool;
     else delete this.body.dataset.tool;
     for (const b of this.tools) b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
+    $('rb-text').setAttribute('aria-pressed', String(tool === 'text'));
     this.syncMini();
   }
 
   /** The tool in hand, at the foot of the page while the tray is away. */
   syncMini() {
     const { tool } = this.body.dataset;
-    if (tool) drawTool($('tray-mini').firstChild, TOOL_KIND[tool] || 'eraser', this.inkRgb(tool));
+    if (tool) drawTool($('tray-mini').firstChild, tool === 'text' ? 'pen' : TOOL_KIND[tool] || 'eraser', this.inkRgb(tool));
   }
 
   /** Tap: take a tool up or put it back. With settings open, a tap on another tool shows that one's. */

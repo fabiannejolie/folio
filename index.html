@@ -66,6 +66,7 @@
     <button type="button" id="rb-eraser" data-tool="eraser" aria-pressed="false"></button>
   </div>
   <div class="tray-more">
+    <button type="button" class="ib toggle" id="rb-text" data-i="write" data-n="Type on the page" aria-pressed="false"></button>
     <button type="button" class="ib" id="rb-undo" data-i="undo" data-n="Undo" disabled></button>
     <button type="button" class="ib" id="rb-redo" data-i="redo" data-n="Redo" hidden></button>
     <button type="button" class="ib" id="rb-mag" data-i="glass" data-n="Reading glass" aria-pressed="false"></button>
@@ -105,6 +106,15 @@
   <div class="goto-track"><input type="range" id="goto-range" min="1" max="2" value="1" aria-label="Page"><div id="goto-flags" aria-hidden="true"></div></div>
   <div class="goto-num"><input type="text" id="goto-num" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="Page"><span id="goto-of"></span></div>
   <label class="goto-own"><span>Printed on this page</span><input type="text" id="goto-own" inputmode="numeric" enterkeyhint="done" autocomplete="off"></label>
+</div>
+
+<textarea id="writing" rows="1" aria-label="Text on the page" autocomplete="off" spellcheck="false" hidden></textarea>
+<div class="pop" id="writing-bar" role="group" aria-label="This text" hidden>
+  <div class="dots" role="radiogroup" aria-label="Colour"></div>
+  <button type="button" class="ib" data-act="smaller" data-i="small" data-n="Smaller"></button>
+  <button type="button" class="ib" data-act="larger" data-i="large" data-n="Larger"></button>
+  <button type="button" class="ib" data-act="remove" data-i="trash" data-n="Remove"></button>
+  <button type="button" class="ib" data-act="done" data-i="check" data-n="Done"></button>
 </div>
 
 <div class="pop" id="picked" role="group" aria-label="These words" hidden>

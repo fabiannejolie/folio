@@ -1313,6 +1313,7 @@ class App {
     } catch {
       /* a pointer the browser no longer tracks: carry on without capture */
     }
+    const wrote = this.reader.texting.done(); // (a tap beside what you are typing puts it on the page, and does nothing else)
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     const beside = this.ui.panelMode && e.pointerType !== 'mouse'; // (a tap beside a panel closes it, and turns nothing)
     if (beside) this.ui.closePanel();
@@ -1334,7 +1335,8 @@ class App {
     }
     if (this.reader.isOpen) {
       this.reader.pointerDown(e);
-      if (beside && this.reader.gesture) this.reader.gesture.quiet = true;
+      if ((beside || wrote) && this.reader.gesture) this.reader.gesture.quiet = true;
+      if (wrote && this.reader.drawing) this.reader.drawing.quiet = true;
       return;
     }
     const sp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false, lx: e.clientX, ly: e.clientY, lt: performance.now(), vx: 0, vy: 0, type: e.pointerType, axis: null, lift: false };

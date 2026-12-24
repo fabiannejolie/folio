@@ -50,6 +50,7 @@ export const ICON = {
   moon: svg('<path d="M19.4 14.2A8 8 0 0 1 9.8 4.6a8 8 0 1 0 9.6 9.6z"/>'),
   lines: svg('<path d="M4 6.2h16M4 18h16"/><path d="M4.6 12.1h11.6" stroke-width="5" opacity=".45"/><path d="M4 12.1h16"/>'),
   type: svg('<path d="M2.8 18.4 7.9 5.4l5.1 13M4.6 14h6.6"/><circle cx="17.3" cy="15.2" r="3.2"/><path d="M20.5 11.8v6.6"/>'),
+  write: svg('<path d="M5 7V4.8h14V7M12 4.8v14.4M9.2 19.2h5.6"/>'),
   // the ends of a slider
   small: svg('<path d="M8.4 16.4 12 7.4l3.6 9M9.6 13.4h4.8"/>'),
   large: svg('<path d="M5 19.6 12 3.6l7 16M7.4 14.2h9.2"/>'),

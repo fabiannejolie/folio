@@ -569,6 +569,7 @@ const HOW = `<section><div class="how">
   ['Enter', 'Open'],
   ['Esc', 'Close'],
   ['H P G E', 'Highlighter, pen, pencil, eraser'],
+  ['T', 'Type on the page'],
   ['⌘ F', 'Search'],
   ['⌘ Z', 'Undo; with ⇧, redo'],
   ['B', 'Bookmark'],

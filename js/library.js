@@ -5,6 +5,7 @@ import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_
 import { chooseLook } from './textures.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
+import { drawText, handReady } from './handtext.js';
 import { fromFor, startOf } from './leaves.js';
 import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
@@ -260,8 +261,32 @@ function boxToPdf(u, v, page, boxAspect) {
   return { X, Y, boxW: vw / fw };
 }
 
+/**
+ * A typed text as a picture, for a PDF: only the browser sets the hand's letters with their variants. → { png, u, v (its
+ * lower left corner), w, h (in points) }, on a page W × H points large.
+ */
+async function textPicture(s, W, H) {
+  await handReady();
+  const pad = s.w; // (long tails reach out of the box)
+  const at = (i) => s.pts.filter((_, k) => k % 2 === i);
+  const [x0, x1] = [Math.min(...at(0)) - pad, Math.max(...at(0)) + pad].map((x) => x * W);
+  const [y0, y1] = [Math.min(...at(1)) * H - pad * W, Math.max(...at(1)) * H + pad * W];
+  const fine = Math.min(6, 6000 / Math.max(x1 - x0, y1 - y0)); // px to the point: 432 to the inch
+  const c = document.createElement('canvas');
+  c.width = Math.ceil((x1 - x0) * fine);
+  c.height = Math.ceil((y1 - y0) * fine);
+  const ctx = c.getContext('2d');
+  ctx.scale(fine, fine);
+  ctx.translate(-x0, -y0);
+  drawText(ctx, s, W, H);
+  const png = await new Promise((r) => c.toBlob(r, 'image/png'));
+  if (!png) throw new Error('A text could not be drawn for the PDF.');
+  const [w, h] = [c.width / fine, c.height / fine];
+  return { png: await png.arrayBuffer(), u: x0 / W, v: (y0 + h) / H, w, h };
+}
+
 export async function exportAnnotated(meta) {
-  const { PDFDocument, PDFName, ReadingDirection, rgb, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const { PDFDocument, PDFName, ReadingDirection, rgb, radians, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
   const blob = await store.getFile(meta.id);
   if (!blob) throw new Error('The PDF file is missing.');
   const bytes = await blob.arrayBuffer();
@@ -281,14 +306,21 @@ export async function exportAnnotated(meta) {
     const H = W / boxAspect;
     for (const s of strokes) {
       if (!s.pts || s.pts.length < 2) continue;
+      const spot = (u, v) => ({ X: o.X + (ex.X - o.X) * u + (ey.X - o.X) * v, Y: o.Y + (ex.Y - o.Y) * u + (ey.Y - o.Y) * v });
+      if (s.tool === 'text') {
+        const t = await textPicture(s, W, H);
+        const { X, Y } = spot(t.u, t.v);
+        page.drawImage(await pdf.embedPng(t.png), { x: X, y: Y, width: t.w, height: t.h, rotate: radians(Math.atan2(ex.Y - o.Y, ex.X - o.X)) });
+        count++;
+        continue;
+      }
       const look = strokeLook(s);
       let path = '';
       for (const poly of strokePolygons(s, W, H)) {
         for (let i = 0; i < poly.length; i += 2) {
           const u = poly[i] / W;
           const v = poly[i + 1] / H;
-          const X = o.X + (ex.X - o.X) * u + (ey.X - o.X) * v;
-          const Y = o.Y + (ex.Y - o.Y) * u + (ey.Y - o.Y) * v;
+          const { X, Y } = spot(u, v);
           // drawSvgPath draws relative to (0,0) with y pointing down → negate Y
           path += `${i ? 'L' : 'M'}${X.toFixed(2)} ${(-Y).toFixed(2)}`;
         }
