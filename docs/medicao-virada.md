@@ -15,3 +15,14 @@ com `reader.next()`/`prev()`, contando só os quadros com folha em movimento.
 - Com o livro parado e a folha pintada em cor lisa, o desenho caiu de 36 para 12 ms (uma rodada).
 - O custo por efeito do programa da folha (`js/bookmats.js`) não se reproduziu entre rodadas (36 ms na primeira,
   21–28 nas seguintes, provável variação de frequência). Para comparar, medir viradas inteiras, alternando A e B.
+
+## Depois: metade da resolução só com folha em movimento (`turnPixels`, `js/native.js`)
+
+Só no app. Mesmo livro e roteiro, alternando sem (A) e com (B), duas rodadas.
+
+| Posição | A: quadros/s | B: quadros/s | Mediana A → B | p95 A → B |
+|---|---|---|---|---|
+| Em pé | 25–26 | 55–56 | 35 → 11 ms | 89 → 26–34 ms |
+| Deitado | 29–31 | 59–64 | 33 → 11 ms | 45–67 → 22–39 ms |
+
+Parada, a página volta a 1320×2112. Restam picos de 78–101 ms, não investigados. Livros escaneados não medidos.

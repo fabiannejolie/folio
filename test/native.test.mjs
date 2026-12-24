@@ -105,3 +105,35 @@ test('a finished file is saved where Android is told, shared, or left alone, as 
   assert.equal(await handOver(ui(false), file, 'Folio'), false);
   assert.deepEqual(calls, []);
 });
+
+// ---------------------------------------------------------------- fewer pixels while a page turns
+import { turnPixels } from '../js/native.js';
+
+test('in the app a moving leaf is drawn with half the pixels each way, full again once it rests', () => {
+  let ratio = 1.5, sizes = 0;
+  const app = {
+    ratio: 1.5, width: 800, height: 1200, dirty: 0, stage: {}, magnifier: { enabled: false },
+    reader: { isOpen: true, flights: [], lifted: null, fan: null },
+    renderer: { getPixelRatio: () => ratio, setPixelRatio: (r) => (ratio = r), setSize: () => sizes++ },
+  };
+  const step = (dt) => (turnPixels(app, dt), ratio);
+
+  globalThis.window = {};
+  app.reader.flights = [{}];
+  assert.equal(step(0.016), 1.5); // a browser is left as it was
+
+  window.Capacitor = { isNativePlatform: () => true };
+  assert.equal(step(0.016), 0.75);
+  assert.ok(app.dirty > 0 && app.stage.stale);
+  app.reader.flights = [];
+  assert.equal(step(0.05), 0.75); // (the next turn may follow at once)
+  assert.equal(step(0.2), 1.5);
+  assert.equal(sizes, 2); // the canvas is remade only when the figure changes
+
+  for (const held of [{ lifted: {} }, { fan: {} }]) {
+    Object.assign(app.reader, { lifted: null, fan: null }, held);
+    assert.equal(step(0.016), 0.75);
+  }
+  app.magnifier.enabled = true;
+  assert.equal(step(0.2), 1.5); // the reading glass looks at the sharp page
+});

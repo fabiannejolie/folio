@@ -24,7 +24,7 @@ import { chooseLook, hexToRgb, luminance } from './textures.js';
 import { PaperMaps } from './papermaps.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
 import { clamp, lerp } from './anim.js';
-import { back, isApp, handOver, pickTree, receive } from './native.js';
+import { back, isApp, handOver, pickTree, receive, turnPixels } from './native.js';
 
 const DEG = Math.PI / 180;
 const FOV = 18;
@@ -149,7 +149,8 @@ class App {
   // ================================================================= renderer & scene
   initRenderer() {
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.ratio = Math.min(window.devicePixelRatio || 1, 2); // (the screen's own: a turn is drawn with less, turnPixels)
+    r.setPixelRatio(this.ratio);
     r.setClearColor(0x000000, 0);
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer = r;
@@ -207,7 +208,7 @@ class App {
     this.h = h;
     this.lightRate = 30; // how often a second moving light is drawn; frame() lowers it where the device can't keep up
     this.strain = 0;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2); // (another screen, or the browser's own zoom, changes it)
+    const ratio = (this.ratio = Math.min(window.devicePixelRatio || 1, 2)); // (another screen, or the browser's own zoom, changes it)
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -1603,6 +1604,7 @@ class App {
       busy = true;
     }
     if (busy) this.dirty = Math.max(this.dirty, 2);
+    turnPixels(this, dt);
     // a light alone needs only the frames it asks for (flames, leaves and rain 30 a second, or 15 where that is
     // hard work, a lamp none): kinder to the battery during a long sitting
     if (lightFps && !busy && this.dirty === 0 && t - (this.lastRenderT || 0) >= 1 / (lightFps + 1)) {

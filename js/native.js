@@ -97,3 +97,22 @@ export async function estimate() {
   const { free } = await plugin('Incoming').space();
   return { usage: est.usage, quota: est.usage + free };
 }
+
+/**
+ * A turning leaf is drawn with half the pixels each way: the tablet's chip can't paint it at full size in time
+ * (docs/medicao-virada.md). `app.ratio`: the screen's own. A moment after the leaf rests, the page is sharp again.
+ */
+export function turnPixels(app, dt) {
+  if (!isApp()) return;
+  const r = app.reader;
+  const glass = app.magnifier.enabled;
+  const moving = !glass && r.isOpen && !!(r.flights.length || r.lifted || r.fan);
+  app.still = moving ? 0 : (app.still || 0) + dt;
+  if (!moving && !glass && app.still < 0.15) return;
+  const ratio = moving ? app.ratio / 2 : app.ratio;
+  if (app.renderer.getPixelRatio() === ratio) return;
+  app.renderer.setPixelRatio(ratio);
+  app.renderer.setSize(app.width, app.height, false); // (which clears it: a frame must follow)
+  app.stage.stale = true;
+  app.dirty = Math.max(app.dirty, 2);
+}
