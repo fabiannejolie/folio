@@ -85,6 +85,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       added.push(meta);
       onAdded && onAdded(meta);
     } catch (err) {
+      if (err.full) throw err; // (no room: the next ones wouldn't fit either)
       console.error('import failed', file.name, err);
       failed.push(file.name);
     } finally {

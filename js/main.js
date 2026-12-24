@@ -24,7 +24,7 @@ import { chooseLook, hexToRgb, luminance } from './textures.js';
 import { PaperMaps } from './papermaps.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
 import { clamp, lerp } from './anim.js';
-import { back } from './native.js';
+import { back, isApp, shareFile } from './native.js';
 
 const DEG = Math.PI / 180;
 const FOV = 18;
@@ -897,6 +897,7 @@ class App {
 
   /** Hand a file over: on a tablet to its share sheet, else as a download. False: it was turned down. */
   async giveFile(file, title, tapped = false) {
+    if (isApp()) return shareFile(file, title);
     if (navigator.canShare && this.isTouch && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title });
@@ -1117,6 +1118,9 @@ class App {
     this.imports = (this.imports || Promise.resolve()).then(job).catch((err) => {
       console.error('import', err);
       this.ui.toast('Import failed: ' + (err.message || err), 6000);
+      // (what did come in before it stopped)
+      if (this.reader.isOpen) this.libraryDirty = true;
+      else return this.loadLibrary();
     }).finally(() => this.importing--);
     return this.imports;
   }

@@ -7,6 +7,7 @@ import { BINDINGS, bindingKind, defaultBinding, setDefaultBinding } from './bind
 import { GSM_RANGE, PAPER_ORDER, PAPER_TYPES, fullSettings } from './paper.js';
 import { SPINES } from './stamping.js';
 import * as store from './store.js';
+import { isApp } from './native.js';
 import { CLOTHS, CLOTH_NAMES } from './textures.js';
 import { flagsOf } from './markers.js';
 import { Numbers, fold } from './text.js';
@@ -279,7 +280,7 @@ export class PanelUI {
           if (est.quota) body.querySelector('#st-bar').style.width = `${Math.max(1, (100 * est.usage) / est.quota).toFixed(1)}%`;
         }
         // (the one thing that has to be said: the browser may clear it all unless the app is on the Home Screen)
-        body.querySelector('#st-keep').hidden = kept !== false;
+        body.querySelector('#st-keep').hidden = isApp() || kept !== false; // (the app's own store isn't cleared behind your back)
       })
       .catch(() => {});
   }

@@ -7,7 +7,7 @@
 //   covers { id, blob }                 — JPEG of page 1, rendered once at import
 //   marks  { key:"<id>|<page>", bookId, page, strokes[] }
 
-import { drop } from './pagestore.js';
+import { clear as clearPages, drop } from './pagestore.js';
 import { drop as dropText } from './textstore.js';
 
 const DB_NAME = 'folio-library';
@@ -91,12 +91,32 @@ export function putBooks(books) {
   });
 }
 
-export async function addBook(book, fileBlob, coverBlob) {
-  return tx(['books', 'files', 'covers'], 'readwrite', (t) => {
-    t.objectStore('books').put(book);
-    t.objectStore('files').put({ id: book.id, blob: fileBlob });
-    if (coverBlob) t.objectStore('covers').put({ id: book.id, blob: coverBlob });
-  });
+/** Save; if the disk is full, let go of what can be made again and try once more. */
+export async function withRoom(save, free) {
+  try {
+    return await save();
+  } catch (err) {
+    if (err?.name !== 'QuotaExceededError') throw err;
+    await free();
+    try {
+      return await save();
+    } catch (again) {
+      if (again?.name !== 'QuotaExceededError') throw again;
+      throw Object.assign(new Error('No room left on this device'), { full: true });
+    }
+  }
+}
+
+export function addBook(book, fileBlob, coverBlob) {
+  return withRoom(
+    () =>
+      tx(['books', 'files', 'covers'], 'readwrite', (t) => {
+        t.objectStore('books').put(book);
+        t.objectStore('files').put({ id: book.id, blob: fileBlob });
+        if (coverBlob) t.objectStore('covers').put({ id: book.id, blob: coverBlob });
+      }),
+    clearPages,
+  );
 }
 
 export function getFile(id) {

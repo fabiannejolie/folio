@@ -13,3 +13,48 @@ test('back closes one level with Escape, or says there is nothing to close', () 
   for (const over of [{ reader: { isOpen: true } }, { ui: { popped: {} } }, { ui: { panelMode: 'index' } }, { peek: {} }]) assert.equal(back(app(over)), true);
   assert.deepEqual(keys, Array(4).fill('keydown Escape'));
 });
+
+// ---------------------------------------------------------------- export and backup
+import { shareFile } from '../js/native.js';
+
+function fakePlugins(share = async () => {}) {
+  const calls = [];
+  const fs = (name) => async (o) => (calls.push([name, o]), name === 'getUri' ? { uri: 'file:///cache/' + o.path } : {});
+  const Filesystem = Object.fromEntries(['rmdir', 'writeFile', 'appendFile', 'getUri'].map((n) => [n, fs(n)]));
+  globalThis.window = { Capacitor: { Plugins: { Filesystem, Share: { share: async (o) => (calls.push(['share', o]), share()) } } } };
+  return calls;
+}
+
+test('a large file goes to disk in pieces of at most 3 MiB and is shared by its address', async () => {
+  const bytes = new Uint8Array(7 << 20).map((_, i) => i % 251);
+  const calls = fakePlugins();
+  assert.equal(await shareFile(new File([bytes], 'a/b.zip'), 'Folio'), true);
+  const written = calls.filter(([n]) => n === 'writeFile' || n === 'appendFile');
+  assert.deepEqual(written.map(([n]) => n), ['writeFile', 'appendFile', 'appendFile']);
+  const parts = written.map(([, o]) => Buffer.from(o.data, 'base64'));
+  assert.ok(parts.every((p) => p.length <= 3 << 20));
+  assert.ok(Buffer.concat(parts).equals(Buffer.from(bytes)));
+  assert.ok(written.every(([, o]) => o.path === 'out/a_b.zip' && o.directory === 'CACHE'));
+  assert.deepEqual(calls.at(-1), ['share', { files: ['file:///cache/out/a_b.zip'], title: 'Folio' }]);
+});
+
+test('turning the share sheet down is not an error; anything else is', async () => {
+  const file = new File(['x'], 'x.pdf');
+  fakePlugins(async () => { throw new Error('Share canceled'); });
+  assert.equal(await shareFile(file, 'x'), false);
+  fakePlugins(async () => { throw new Error('boom'); });
+  await assert.rejects(shareFile(file, 'x'), /boom/);
+});
+
+// ---------------------------------------------------------------- room
+import { withRoom } from '../js/store.js';
+
+const full = () => Object.assign(new Error('q'), { name: 'QuotaExceededError' });
+
+test('a full disk drops the page cache and tries once more', async () => {
+  let tries = 0, freed = 0;
+  await withRoom(async () => { if (!tries++) throw full(); }, async () => freed++);
+  assert.deepEqual([tries, freed], [2, 1]);
+  await assert.rejects(withRoom(async () => { throw full(); }, async () => {}), (e) => e.full && e.message === 'No room left on this device');
+  await assert.rejects(withRoom(async () => { throw new Error('other'); }, async () => assert.fail('freed')), /other/);
+});

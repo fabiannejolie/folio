@@ -64,6 +64,13 @@ export async function drop(book) {
   } catch {}
 }
 
+/** All of it: the room is wanted for books. */
+export async function clear() {
+  try {
+    await done((await pages('readwrite')).clear());
+  } catch {}
+}
+
 /** Down to the limit again. */
 export async function trim() {
   try {
