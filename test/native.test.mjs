@@ -58,3 +58,15 @@ test('a full disk drops the page cache and tries once more', async () => {
   await assert.rejects(withRoom(async () => { throw full(); }, async () => {}), (e) => e.full && e.message === 'No room left on this device');
   await assert.rejects(withRoom(async () => { throw new Error('other'); }, async () => assert.fail('freed')), /other/);
 });
+
+// ---------------------------------------------------------------- what comes in from Android
+import { toFiles } from '../js/native.js';
+
+test('received files keep their names and folders; one that cannot be read is left empty, the rest come in', async () => {
+  globalThis.window = { Capacitor: { convertFileSrc: (u) => u.replace('content:/', 'https://localhost/_capacitor_content_') } };
+  const asked = [];
+  globalThis.fetch = async (url) => (asked.push(url), url.endsWith('bad') ? { ok: false, status: 404 } : new Response('%PDF'));
+  const got = await toFiles([{ uri: 'content://a/good', name: 'Good.pdf', rel: 'F/Sub/Good.pdf' }, { uri: 'content://a/bad', name: 'Bad.pdf' }]);
+  assert.equal(asked[0], 'https://localhost/_capacitor_content_/a/good');
+  assert.deepEqual(got.map((x) => [x.file.name, x.file.size, x.file.type, x.rel]), [['Good.pdf', 4, 'application/pdf', 'F/Sub/Good.pdf'], ['Bad.pdf', 0, 'application/pdf', 'Bad.pdf']]);
+});

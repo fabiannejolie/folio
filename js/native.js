@@ -35,3 +35,41 @@ export async function shareFile(file, title) {
   }
   return true;
 }
+
+/** Android's files ({uri, name, rel?}) as Files. One that can't be read comes empty, so the import names it. */
+export async function toFiles(list) {
+  const out = [];
+  // shortcut: all are read before the first is imported; read one at a time if very large folders run out of memory
+  for (const { uri, name, rel = name } of list) {
+    let blob = new Blob();
+    try {
+      const res = await fetch(window.Capacitor.convertFileSrc(uri));
+      if (res.ok) blob = await res.blob();
+    } catch (err) {
+      console.error('receive', name, err);
+    }
+    out.push({ file: new File([blob], name, { type: 'application/pdf' }), rel });
+  }
+  return out;
+}
+
+/** PDFs opened with Folio or shared to it: those waiting now, and those that arrive later. */
+export function receive(app) {
+  const incoming = plugin('Incoming');
+  const take = async () => {
+    const { files } = await incoming.take();
+    if (files.length) app.addFiles((await toFiles(files)).map((x) => x.file));
+  };
+  incoming.addListener('incoming', take);
+  take();
+}
+
+/** Android's own folder chooser (the page's can't choose folders here): the folder becomes a shelf. */
+export async function pickTree(app) {
+  const { files, cancelled } = await plugin('Incoming').pickFolder();
+  if (cancelled) return;
+  if (files.length) app.ui.toast('Reading the folder…', 60000);
+  const got = await toFiles(files);
+  const paths = new Map(got.map((x) => [x.file, x.rel]));
+  app.addFolder([...paths.keys()], (f) => paths.get(f));
+}

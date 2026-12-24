@@ -24,7 +24,7 @@ import { chooseLook, hexToRgb, luminance } from './textures.js';
 import { PaperMaps } from './papermaps.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
 import { clamp, lerp } from './anim.js';
-import { back, isApp, shareFile } from './native.js';
+import { back, isApp, pickTree, receive, shareFile } from './native.js';
 
 const DEG = Math.PI / 180;
 const FOV = 18;
@@ -138,6 +138,7 @@ class App {
     this.resize();
     this.bindInput();
     await this.loadLibrary();
+    if (isApp()) receive(this);
     this.lighting.restore(); // the room light left on last time
     this.ui.syncLight(this.lighting);
     store.persist();
@@ -968,6 +969,7 @@ class App {
   }
 
   pickFolder() {
+    if (isApp()) return void pickTree(this).catch((err) => this.ui.toast('Import failed: ' + (err.message || err), 6000));
     const input = document.getElementById('folder-input');
     input.value = '';
     input.click();
