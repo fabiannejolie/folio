@@ -19,14 +19,20 @@ async function base64(blob) {
   return btoa(s);
 }
 
-/** Hand a file to Android's share sheet, by way of the app's cache. False: it was turned down. */
-export async function shareFile(file, title) {
+/** The file written to the app's cache, where Android can take it from. */
+async function toCache(file) {
   const Filesystem = plugin('Filesystem');
   const at = { path: `out/${file.name.replace(/[\\/]/g, '_')}`, directory: 'CACHE' };
   await Filesystem.rmdir({ path: 'out', directory: 'CACHE', recursive: true }).catch(() => {}); // (the one before)
   await Filesystem.writeFile({ ...at, data: await base64(file.slice(0, PIECE)), recursive: true });
   for (let i = PIECE; i < file.size; i += PIECE) await Filesystem.appendFile({ ...at, data: await base64(file.slice(i, i + PIECE)) });
   const { uri } = await Filesystem.getUri(at);
+  return { path: at.path, uri };
+}
+
+/** Hand a file to Android's share sheet. False: it was turned down. */
+export async function shareFile(file, title) {
+  const { uri } = await toCache(file);
   try {
     await plugin('Share').share({ files: [uri], title });
   } catch (err) {
@@ -34,6 +40,16 @@ export async function shareFile(file, title) {
     throw err;
   }
   return true;
+}
+
+/** Where should a finished file go: into a folder you choose, or to another app? False: it went nowhere. */
+export async function handOver(app, file, title) {
+  const choice = await app.ui.offer(file.name, ['Save to tablet', 'Share']);
+  if (!choice) return false;
+  if (choice === 'Share') return shareFile(file, title);
+  const { path } = await toCache(file);
+  const { saved } = await plugin('Incoming').save({ path, name: path.slice(4), type: file.type || 'application/octet-stream' });
+  return saved;
 }
 
 /** Android's files ({uri, name, rel?}) as Files. One that can't be read comes empty, so the import names it. */

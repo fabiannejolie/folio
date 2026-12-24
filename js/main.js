@@ -24,7 +24,7 @@ import { chooseLook, hexToRgb, luminance } from './textures.js';
 import { PaperMaps } from './papermaps.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
 import { clamp, lerp } from './anim.js';
-import { back, isApp, pickTree, receive, shareFile } from './native.js';
+import { back, isApp, handOver, pickTree, receive } from './native.js';
 
 const DEG = Math.PI / 180;
 const FOV = 18;
@@ -898,7 +898,7 @@ class App {
 
   /** Hand a file over: on a tablet to its share sheet, else as a download. False: it was turned down. */
   async giveFile(file, title, tapped = false) {
-    if (isApp()) return shareFile(file, title);
+    if (isApp()) return handOver(this, file, title);
     if (navigator.canShare && this.isTouch && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title });

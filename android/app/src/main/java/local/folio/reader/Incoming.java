@@ -17,6 +17,11 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -91,6 +96,42 @@ public class Incoming extends Plugin {
             waiting.clear();
         }
         call.resolve(new JSObject().put("files", files));
+    }
+
+    /** "Save as": Android asks where, and the file waiting in the app's cache is copied there. */
+    @PluginMethod
+    public void save(PluginCall call) {
+        Intent ask = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(call.getString("type", "application/octet-stream"))
+            .putExtra(Intent.EXTRA_TITLE, call.getString("name"));
+        startActivityForResult(call, ask, "saved");
+    }
+
+    @ActivityCallback
+    private void saved(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            call.resolve(new JSObject().put("saved", false));
+            return;
+        }
+        Uri to = data.getData();
+        getBridge().execute(() -> {
+            ContentResolver resolver = getContext().getContentResolver();
+            try (OutputStream out = resolver.openOutputStream(to, "wt")) {
+                Files.copy(new File(getContext().getCacheDir(), call.getString("path")).toPath(), out);
+            } catch (IOException | RuntimeException e) {
+                try {
+                    DocumentsContract.deleteDocument(resolver, to); // (half a backup is worse than none)
+                } catch (FileNotFoundException | RuntimeException ignored) {
+                    // the provider won't delete: the message below still says it failed
+                }
+                call.reject("The file could not be saved", e);
+                return;
+            }
+            call.resolve(new JSObject().put("saved", true));
+        });
     }
 
     @PluginMethod

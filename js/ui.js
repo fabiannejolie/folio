@@ -338,25 +338,28 @@ export class UI {
     $('toast').classList.remove('on');
   }
 
-  /** A file that is ready and waits for a tap. → true once it's tapped, false if something else was said since. */
-  offer(name) {
+  /** A file that is ready and waits for a tap. → the word tapped, false if something else was said since. */
+  offer(name, words = ['Save']) {
     this.toast(name, 300000);
     const t = $('toast');
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn';
-    b.textContent = 'Save';
-    t.append(b);
+    const buttons = words.map((word) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn';
+      b.textContent = word;
+      b.addEventListener('click', () => this.taken && this.taken(word));
+      return b;
+    });
+    t.append(...buttons);
     t.classList.add('offer');
     return new Promise((done) => {
       this.taken = (yes) => {
         this.taken = null;
-        b.remove();
+        for (const b of buttons) b.remove();
         t.classList.remove('offer');
         done(yes);
         if (yes) this.hideToast();
       };
-      b.addEventListener('click', () => this.taken && this.taken(true));
     });
   }
 

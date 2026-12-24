@@ -80,3 +80,28 @@ test('in the app, the room left is what the disk has, not the round figure the W
   globalThis.window = { Capacitor: { isNativePlatform: () => true, Plugins: { Incoming: { space: async () => ({ free: 5000 }) } } } };
   assert.deepEqual(await estimate(), { usage: 100, quota: 5100 });
 });
+
+// ---------------------------------------------------------------- save to the tablet, or share
+import { handOver } from '../js/native.js';
+
+test('a finished file is saved where Android is told, shared, or left alone, as chosen', async () => {
+  const calls = fakePlugins();
+  window.Capacitor.Plugins.Incoming = { save: async (o) => (calls.push(['save', o]), { saved: true }) };
+  const file = new File(['x'], 'a/b.zip', { type: 'application/zip' });
+  const ui = (choice) => ({ ui: { offer: async (name, words) => (assert.deepEqual([name, words], ['a/b.zip', ['Save to tablet', 'Share']]), choice) } });
+
+  assert.equal(await handOver(ui('Save to tablet'), file, 'Folio'), true);
+  assert.deepEqual(calls.map(([n]) => n), ['rmdir', 'writeFile', 'getUri', 'save']);
+  assert.deepEqual(calls.at(-1)[1], { path: 'out/a_b.zip', name: 'a_b.zip', type: 'application/zip' });
+
+  window.Capacitor.Plugins.Incoming.save = async () => ({ saved: false });
+  assert.equal(await handOver(ui('Save to tablet'), file, 'Folio'), false);
+
+  calls.length = 0;
+  assert.equal(await handOver(ui('Share'), file, 'Folio'), true);
+  assert.equal(calls.at(-1)[0], 'share');
+
+  calls.length = 0;
+  assert.equal(await handOver(ui(false), file, 'Folio'), false);
+  assert.deepEqual(calls, []);
+});
