@@ -73,3 +73,11 @@ export async function pickTree(app) {
   const paths = new Map(got.map((x) => [x.file, x.rel]));
   app.addFolder([...paths.keys()], (f) => paths.get(f));
 }
+
+/** navigator.storage.estimate(), but in the app with the disk's own free room (the WebView reports usage + 10 GiB). */
+export async function estimate() {
+  const est = await navigator.storage?.estimate?.();
+  if (!est || !isApp()) return est;
+  const { free } = await plugin('Incoming').space();
+  return { usage: est.usage, quota: est.usage + free };
+}

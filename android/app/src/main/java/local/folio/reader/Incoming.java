@@ -79,6 +79,11 @@ public class Incoming extends Plugin {
     }
 
     @PluginMethod
+    public void space(PluginCall call) {
+        call.resolve(new JSObject().put("free", getContext().getFilesDir().getUsableSpace()));
+    }
+
+    @PluginMethod
     public void take(PluginCall call) {
         JSArray files = new JSArray();
         synchronized (waiting) {

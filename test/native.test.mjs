@@ -70,3 +70,13 @@ test('received files keep their names and folders; one that cannot be read is le
   assert.equal(asked[0], 'https://localhost/_capacitor_content_/a/good');
   assert.deepEqual(got.map((x) => [x.file.name, x.file.size, x.file.type, x.rel]), [['Good.pdf', 4, 'application/pdf', 'F/Sub/Good.pdf'], ['Bad.pdf', 0, 'application/pdf', 'Bad.pdf']]);
 });
+
+import { estimate } from '../js/native.js';
+
+test('in the app, the room left is what the disk has, not the round figure the WebView reports', async () => {
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { storage: { estimate: async () => ({ usage: 100, quota: 100 + 10 * 2 ** 30 }) } } });
+  globalThis.window = {};
+  assert.equal((await estimate()).quota, 100 + 10 * 2 ** 30);
+  globalThis.window = { Capacitor: { isNativePlatform: () => true, Plugins: { Incoming: { space: async () => ({ free: 5000 }) } } } };
+  assert.deepEqual(await estimate(), { usage: 100, quota: 5100 });
+});

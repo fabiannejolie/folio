@@ -7,7 +7,7 @@ import { BINDINGS, bindingKind, defaultBinding, setDefaultBinding } from './bind
 import { GSM_RANGE, PAPER_ORDER, PAPER_TYPES, fullSettings } from './paper.js';
 import { SPINES } from './stamping.js';
 import * as store from './store.js';
-import { isApp } from './native.js';
+import { estimate, isApp } from './native.js';
 import { CLOTHS, CLOTH_NAMES } from './textures.js';
 import { flagsOf } from './markers.js';
 import { Numbers, fold } from './text.js';
@@ -273,7 +273,7 @@ export class PanelUI {
       choose(bind, 'material', b.dataset.material);
     });
     const { storage } = navigator;
-    Promise.all([storage && storage.estimate ? storage.estimate() : null, storage && storage.persisted ? storage.persisted() : null])
+    Promise.all([estimate(), storage && storage.persisted ? storage.persisted() : null])
       .then(([est, kept]) => {
         if (est && est.usage != null) {
           body.querySelector('#st-storage').textContent = est.quota ? `${bytes(est.usage)} of ${bytes(est.quota)}` : bytes(est.usage);
