@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 export const DEG = Math.PI / 180;
 export const READ_PITCH = -22 * DEG;
+export const ZOOM = { min: 0.85, max: 4 }; // both pages at rest are 1
 
 export const _v = new THREE.Vector3();
 export const _q = new THREE.Quaternion();

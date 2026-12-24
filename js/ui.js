@@ -1,6 +1,6 @@
 // The interface over the room: the bar, the tray under an open book, what opens from them, and messages. Its parts: light and room (ui-room.js), arranging and adding (ui-shelf.js), the tools (ui-ink.js), the
 // panel with every book, one book, a shelf or the settings (ui-panel.js), an open book's search, contents and notes
-// (ui-book.js). Its pictures: ui-pictures.js.
+// (ui-book.js), how a book made from a text is set (ui-type.js). Its pictures: ui-pictures.js.
 
 import { ICON, setIcon, nameIt } from './icons.js';
 import { clamp } from './anim.js';
@@ -11,6 +11,7 @@ import { ShelfUI } from './ui-shelf.js';
 import { InkUI } from './ui-ink.js';
 import { PanelUI } from './ui-panel.js';
 import { BookUI } from './ui-book.js';
+import { TypeUI } from './ui-type.js';
 
 // what opens from a button, and that button
 const POPS = { 'add-menu': 'add-btn', 'arrange-pop': 'sort-btn', 'light-pop': 'light-btn', goto: 'rb-pages', 'ink-pop': null };
@@ -44,6 +45,9 @@ export class UI {
     on('rb-redo', () => r().undo(true));
     on('rb-mag', () => this.app.toggleMagnifier());
     on('rb-pages', () => this.toggleGoto());
+    on('rb-out', () => r().setZoom(r().zoomStep(1 / 1.25)));
+    on('rb-in', () => r().setZoom(r().zoomStep(1.25)));
+    on('rb-zoom', () => r().fullPage());
     on('bar-name', () => {
       if (this.app.reader.isOpen) this.openBook();
       else this.openShelfPanel(this.app.shelf.rows[this.app.shelf.r]);
@@ -168,6 +172,7 @@ export class UI {
     $('bar-name').textContent = name || '';
     $('bar-name').hidden = !name;
     this.syncFinder();
+    $('type-btn').hidden = !(m && m.text);
     nameIt($('now-btn'), this.reading ? 'Contents and notes' : 'All books');
     nameIt($('find-btn'), this.reading ? 'Search in this book' : 'Search your books');
   }
@@ -257,6 +262,18 @@ export class UI {
     if (this.popped && this.popped.id === 'goto') this.syncGoto();
   }
 
+  /** How large the pages are, 1 as they lie at rest, and whether they can go further out or in. */
+  syncZoom(size, out, further) {
+    const text = `${Math.round(size * 100)}%`;
+    const b = $('rb-zoom');
+    if (b.textContent !== text) {
+      b.textContent = text;
+      nameIt(b, `Zoom ${text}, back to 100%`);
+    }
+    $('rb-out').disabled = !out;
+    $('rb-in').disabled = !further;
+  }
+
   /** After a jump: `page` is where you were reading, to go back to (null: you are there). */
   setFinger(page) {
     const b = $('rb-back');
@@ -288,7 +305,7 @@ export class UI {
     if (document.activeElement === num) num.placeholder = name(at); // (a number is being typed)
     else num.value = name(at);
     fill($('goto-range'));
-    $('goto-of').textContent = `/ ${name(s.pages)}`;
+    $('goto-of').textContent = `/ ${name(this.app.reader.meta.rtl ? s.first : s.pages)}`;
     if (document.activeElement !== $('goto-own')) $('goto-own').value = /^\(/.test(name(at)) ? '' : name(at);
     const flags = (this.app.reader.meta && this.app.reader.meta.bookmarks) || [];
     const { from } = this.app.reader.d;
@@ -368,7 +385,7 @@ export class UI {
   }
 }
 
-for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI]) {
+for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI]) {
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;
   Object.defineProperties(UI.prototype, props);

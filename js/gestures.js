@@ -2,7 +2,7 @@
 // zoom and pan, draw), and finding the page under a finger. Mixed into Reader (reader.js).
 import * as THREE from 'three';
 import { clamp, lerp } from './anim.js';
-import { DEG, _m } from './reader-common.js';
+import { DEG, ZOOM, _m } from './reader-common.js';
 
 // A finger on the page block's own edge, or up to this far beyond the page (cm), takes the page's outer edge.
 const EDGE_BEYOND = 2.5;
@@ -224,7 +224,7 @@ export class Gestures {
     if (g && g.mode === 'pinch' && this.pointers.size >= 2) {
       const [a, b] = [...this.pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      const z1 = clamp((g.z0 * dist) / g.d0, 0.85, 4);
+      const z1 = clamp((g.z0 * dist) / g.d0, ZOOM.min, ZOOM.max);
       if (z1 === 4) g.d0 = (g.z0 * dist) / 4; // (as close as it goes: back out from here, at once)
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
@@ -567,7 +567,7 @@ export class Gestures {
 
 
   setZoom(z) {
-    z = clamp(z, 0.85, 4);
+    z = clamp(z, ZOOM.min, ZOOM.max);
     this.zoomAround(this.app.width / 2, this.app.height / 2, this.zoomTarget, z, this.panTarget.clone());
     this.panSoft = 0.14;
     this.app.invalidate();
