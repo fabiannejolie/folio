@@ -11,7 +11,7 @@ import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
 import { coverOf, isText, newChoice, printOf, saidOf, typeset } from './textbook.js';
 
-function newId() {
+export function newId() {
   return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
 

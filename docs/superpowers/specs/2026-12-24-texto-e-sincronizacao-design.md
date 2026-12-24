@@ -40,7 +40,8 @@ No PDF, o texto vai como imagem em alta resolução: sai igual à tela em qualqu
 ### Regras quando dois aparelhos mudaram
 
 - Posição de leitura: vale a mais recente.
-- Anotações: juntam-se uma a uma, não página a página. Cada uma ganha um identificador e uma data.
+- Anotações: juntam-se uma a uma, não página a página. O identificador de cada uma vem do próprio conteúdo e a data fica no
+  arquivo do Drive, então as anotações já guardadas não mudam de formato.
 - O que foi apagado num aparelho some no outro. Mudar vence apagar, se as duas coisas aconteceram offline.
 - Um livro apagado vai para a lixeira do Drive, não é destruído.
 - Sair da conta não apaga nada do aparelho. A primeira sincronização só soma.
@@ -53,7 +54,24 @@ No PDF, o texto vai como imagem em alta resolução: sai igual à tela em qualqu
 | Supabase ou servidor próprio | Contas do Folio; custo, manutenção e guarda de livros de terceiros | Descartado: é uma pessoa só |
 | Pôr o arquivo de backup no Drive à mão | Já existe; reenvia tudo e não propaga exclusões | Descartado |
 
-### A confirmar antes de programar
+### Como ficou
+
+- `js/syncstate.js` (puro, testado): o que se sabe de um livro é um conjunto de entradas com data; vence a mais recente, e juntar dá
+  o mesmo resultado em qualquer ordem. Uma gravação perdida no Drive se refaz na rodada seguinte.
+- `js/sync.js` faz a rodada; `js/drive.js` fala com o Drive (permissão `drive.file`: só os arquivos que o Folio criou).
+- Cada livro na pasta "Folio": o PDF, a capa, a origem (EPUB ou texto) e um `.folio.json`. O que foi sincronizado por último fica no
+  banco `folio-sync` do aparelho.
+- App: `Drive.java`, com a conta do próprio Android. Site: `worker/index.js` troca o código do Google por uma permissão que fica num cookie
+  que scripts não leem. Desvio do "sem servidor": sem ele o navegador pediria login a cada hora. Não guarda nada e os livros não passam por ele.
+- Usa `properties`, não `appProperties`: estas só são lidas pelo mesmo client ID, e site e app têm um cada.
+- Limite conhecido: abrir o livro num aparelho parado há dias e virar uma página antes de a rodada terminar faz valer a página dele.
+
+### A confirmar com a conta de verdade
+
+- Que `drive.file` mostra ao site os arquivos criados pelo app e vice-versa (mesmo projeto, client IDs diferentes). Se não mostrar,
+  o app passa a pedir a permissão em nome do client ID do site.
+
+### O que havia a confirmar antes de programar
 
 - Login: no app precisa ser o nativo do Android, porque o Google o bloqueia dentro de WebView. No site, a autorização
   dura pouco; medir se renova sozinha ou se pede um toque.

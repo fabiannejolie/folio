@@ -146,6 +146,7 @@ export function loadShelves() {
 export function saveShelves(list) {
   try {
     localStorage.setItem(SHELVES_KEY, JSON.stringify(list));
+    globalThis.dispatchEvent?.(new Event('folio:saved'));
   } catch {
     /* not remembered */
   }

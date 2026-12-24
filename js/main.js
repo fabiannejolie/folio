@@ -15,6 +15,7 @@ import { UI } from './ui.js';
 import { Loupe } from './loupe.js';
 import * as store from './store.js';
 import { makeBackup, openBackup, restoreBackup } from './backup.js';
+import { Sync } from './sync.js';
 import { importFiles, exportAnnotated, folderShelves, filesFromDrop } from './library.js';
 import { fromFor, fromOf, relay } from './leaves.js';
 import { openPdf, renderPageToCanvas, samplePages, TONE_V } from './pdfdoc.js';
@@ -140,6 +141,7 @@ class App {
     this.bindInput();
     await this.loadLibrary();
     if (isApp()) receive(this);
+    this.sync = new Sync(this);
     this.lighting.restore(); // the room light left on last time
     this.ui.syncLight(this.lighting);
     store.persist();
@@ -571,6 +573,7 @@ class App {
     };
     let held = false;
     await still();
+    this.setting = true;
     try {
       await resetBook(find(), choice, {
         step,
@@ -585,6 +588,7 @@ class App {
       });
     } finally {
       if (held) await r.reopen();
+      this.setting = false;
     }
     if (held) return;
     await still();
@@ -845,6 +849,7 @@ class App {
       this.libraryDirty = false;
       await this.loadLibrary(entry && entry.meta.id);
     }
+    this.sync.soon(1000);
     if (this.pending && this.pending.id) {
       const { id, page } = this.pending;
       this.pending = null;
@@ -911,6 +916,7 @@ class App {
       this.reader.close();
       return;
     }
+    this.sync.removed([meta]);
     await store.deleteBook(meta.id);
     const row = this.shelf.entries;
     const idx = this.shelf.selected;
@@ -927,6 +933,7 @@ class App {
       this.reader.close();
       return;
     }
+    this.sync.removed(metas);
     for (const m of metas) await store.deleteBook(m.id);
     const cur = this.currentMeta();
     await this.loadLibrary(cur && !ids.has(cur.id) ? cur.id : null);

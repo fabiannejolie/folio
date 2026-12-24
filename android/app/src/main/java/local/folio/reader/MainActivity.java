@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(Incoming.class);
+        registerPlugin(Drive.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         immersive();

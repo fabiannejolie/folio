@@ -225,6 +225,13 @@ export async function carry(from, to) {
   return { spread, bookmarks: [...new Set(flags)].sort((a, b) => a - b), flagNames, at: kept, marks };
 }
 
+/** A book's map, back from a JSON file: its rows of numbers come out of one as plain objects. */
+export function readMap(json) {
+  const { places, lines, ...rest } = JSON.parse(json);
+  const row = (x) => Float32Array.from(Object.values(x));
+  return { ...rest, places: row(places), lines: lines.map(row) };
+}
+
 /** Are two of them set alike, so that a page of one is that page of the other? */
 export const setAlike = (a, b) => a.pages === b.pages && a.text.style === b.text.style && JSON.stringify(Object.entries(a.text.choice || {}).sort()) === JSON.stringify(Object.entries(b.text.choice || {}).sort());
 

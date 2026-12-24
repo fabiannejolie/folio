@@ -1,8 +1,9 @@
 {
   // the private site (npm run site): Cloudflare Access lets only its owner in
   "name": "folio",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./www" },
+  "assets": { "directory": "./www", "run_worker_first": ["/auth/*"] },
   "workers_dev": true,
   "preview_urls": false
 }

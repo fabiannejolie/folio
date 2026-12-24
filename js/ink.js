@@ -221,6 +221,16 @@ export class InkLayer {
     const marks = await store.getMarks(this.bookId);
     if ([...marks.values()].some((l) => l.some((s) => s.tool === 'text'))) await handReady();
     this.marks = marks;
+    this.loaded = true; // (until then an empty page means nothing)
+  }
+
+  /** Pages changed on another device: Map(page → strokes), the strokes that stay being the same objects (undo knows them). */
+  adopt(pages) {
+    for (const [page, strokes] of pages) {
+      this.marks.set(page, strokes);
+      this.invalidate(page);
+      this.put(page);
+    }
   }
 
   count() {

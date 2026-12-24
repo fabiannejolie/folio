@@ -73,10 +73,14 @@ export function listBooks() {
   return tx(['books'], 'readonly', (t) => reqP(t.objectStore('books').getAll()));
 }
 
+/** Something was saved about these books (sync.js tells the other devices). */
+const saved = (...ids) => globalThis.dispatchEvent?.(new CustomEvent('folio:saved', { detail: ids }));
+
 // (`commit`: written even if the app is closed the next moment)
 const commit = (t) => t.commit && t.commit();
 
 export function putBook(book) {
+  saved(book.id);
   return tx(['books'], 'readwrite', (t) => {
     t.objectStore('books').put(book);
     commit(t);
@@ -86,6 +90,7 @@ export function putBook(book) {
 /** Save several books in one transaction. */
 export function putBooks(books) {
   if (!books.length) return Promise.resolve();
+  saved(...books.map((b) => b.id));
   return tx(['books'], 'readwrite', (t) => {
     const s = t.objectStore('books');
     for (const b of books) s.put(b);
@@ -110,6 +115,7 @@ export async function withRoom(save, free) {
 
 /** made: { src, srcName, map }, for a book made here. */
 export function addBook(book, fileBlob, coverBlob, made = null) {
+  saved(book.id);
   return withRoom(
     () =>
       tx(['books', 'files', 'covers'], 'readwrite', (t) => {
@@ -132,6 +138,7 @@ export function getMade(id) {
 
 /** The same book, set anew: its PDF, its places and all its marks (Map(page → strokes), or null: as they are) at once. */
 export async function resetBook(book, fileBlob, made, marks = null, coverBlob = null) {
+  saved(book.id);
   drop(book.id);
   dropText(book.id);
   const keys = marks
@@ -177,6 +184,7 @@ export async function getMarks(bookId) {
 }
 
 export function putMarks(bookId, page, strokes) {
+  saved(bookId);
   const key = `${bookId}|${page}`;
   return tx(['marks'], 'readwrite', (t) => {
     const s = t.objectStore('marks');

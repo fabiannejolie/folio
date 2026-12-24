@@ -5,11 +5,11 @@ import { loadShelves, saveShelves } from './arrange.js';
 import { fromOf, relay } from './leaves.js';
 import { openPdf } from './pdfdoc.js';
 import * as store from './store.js';
-import { carry, setAlike } from './textbook.js';
+import { carry, readMap, setAlike } from './textbook.js';
 import { unzip, zip } from './zip.js';
 
 const VERSION = 1;
-const NOT_KEPT = /^folio\.(hint\.|test)/;
+const NOT_KEPT = /^folio\.(hint\.|test|sync\.)/;
 
 /** → a File. `step(i, n, title)` as it goes. */
 export async function makeBackup(metas, step = () => {}) {
@@ -124,7 +124,7 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
 async function madeOf(made, parts) {
   const src = made && parts.get(made.src);
   const map = made && parts.get(made.map);
-  return src && map ? { src: new Blob([await src.arrayBuffer()]), srcName: made.srcName, map: JSON.parse(await map.text()) } : null;
+  return src && map ? { src: new Blob([await src.arrayBuffer()]), srcName: made.srcName, map: readMap(await map.text()) } : null;
 }
 
 async function join(mine, was, marks, theirs) {
@@ -134,7 +134,7 @@ async function join(mine, was, marks, theirs) {
     if (!own || !own.map || !theirs.pdf || !theirs.map) return false;
     const doc = await openPdf(await own.blob.arrayBuffer());
     try {
-      const gone = await carry({ meta: was, marks, blob: theirs.pdf, map: JSON.parse(await theirs.map.text()) }, { doc, map: own.map, rtl: !!mine.rtl, pages: mine.pages });
+      const gone = await carry({ meta: was, marks, blob: theirs.pdf, map: readMap(await theirs.map.text()) }, { doc, map: own.map, rtl: !!mine.rtl, pages: mine.pages });
       marks = gone.marks || new Map();
       was = { ...was, spread: gone.spread ?? mine.spread, bookmarks: gone.bookmarks, flagNames: gone.flagNames };
     } finally {

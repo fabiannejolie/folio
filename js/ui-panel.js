@@ -248,6 +248,7 @@ export class PanelUI {
          <section><div class="line"><span>Wears as you read</span><button type="button" class="switch" id="st-wear" role="switch" aria-checked="${app.livingWear}" aria-label="Books wear as you read them"></button></div>
          <div class="line"><span>Strong shine-through</span><button type="button" class="switch" id="st-through" role="switch" aria-checked="${app.strongThrough}" aria-label="The other side’s print shows through more strongly"></button></div></section>
          <section><h3>New books</h3><div class="kinds" id="st-bind" role="radiogroup" aria-label="Binding for new books">${this.kinds(defaultBinding(), '#6b2238')}</div></section>
+         <section><div class="line"><span>Google Drive</span><button type="button" class="switch" id="st-drive" role="switch" aria-checked="${app.sync.on}" aria-label="Keep the library in your Google Drive, on all your devices"></button></div><p class="quiet" id="st-synced" role="status"></p></section>
          <section><div class="line"><span>Storage</span><span class="quiet" id="st-storage"></span></div><div class="meter"><i id="st-bar"></i></div><div class="line" style="margin-top:6px"><span>Backup</span><span style="display:flex"><button type="button" class="ib" id="st-save" aria-label="Save everything in one file" title="Save everything in one file"${app.metas.length ? '' : ' disabled'}>${ICON.keep}</button><button type="button" class="ib" id="st-back" aria-label="Bring a backup back" title="Bring a backup back">${ICON.bring}</button></span></div><p class="quiet" id="st-keep" hidden>Add Folio to the Home Screen to keep your books safe.</p></section>
        </div>
        <div data-pane="help">${HOW}</div>`,
@@ -264,6 +265,16 @@ export class PanelUI {
       app.setStrongThrough(!app.strongThrough);
       through.setAttribute('aria-checked', String(app.strongThrough));
     });
+    const drive = body.querySelector('#st-drive');
+    const synced = body.querySelector('#st-synced');
+    const { sync } = app;
+    sync.onSay = () => {
+      drive.setAttribute('aria-checked', String(sync.on));
+      synced.textContent = sync.said;
+      synced.hidden = !sync.said;
+    };
+    sync.onSay();
+    drive.addEventListener('click', () => sync.turn(!sync.on).then(sync.onSay));
     body.querySelector('#st-save').addEventListener('click', () => app.backUp());
     body.querySelector('#st-back').addEventListener('click', () => $('backup-input').click());
     const bind = body.querySelector('#st-bind');
