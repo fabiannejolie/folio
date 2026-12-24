@@ -1158,6 +1158,11 @@ class App {
   }
 
   // ================================================================= input
+  /** (MainActivity asks this on the system's Back) */
+  back() {
+    return back(this);
+  }
+
   bindInput() {
     const c = this.canvas;
     window.addEventListener('resize', () => this.resize());

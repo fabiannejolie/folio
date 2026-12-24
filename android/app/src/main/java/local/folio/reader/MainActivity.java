@@ -1,6 +1,7 @@
 package local.folio.reader;
 
 import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -14,6 +15,14 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         immersive();
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript("!!window.folio && window.folio.back()", closed -> {
+                    if (!"true".equals(closed)) moveTaskToBack(true);
+                });
+            }
+        });
     }
 
     @Override
