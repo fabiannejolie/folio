@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test",
     "web": "node scripts/web.mjs",
+    "site": "npm run web && npx wrangler deploy",
     "sync": "npm run web && cap sync android",
     "apk": "npm run sync && node scripts/apk.mjs"
   },

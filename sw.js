@@ -15,10 +15,20 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// The page itself, from the cache too; but once the site's sign-in has run out it answers with a way to the sign-in: that
+// one is followed, or no update would ever come through again. Offline, or slow to answer: the cache.
+async function page(req) {
+  const hit = await caches.match(req, { ignoreSearch: true });
+  const res = await fetch(req, hit ? { signal: AbortSignal.timeout(3000) } : {}).catch(() => null);
+  if (res && (!hit || res.type === 'opaqueredirect')) return res;
+  return hit || (await caches.match('./')) || Response.error();
+}
+
 // Cache first (the app is versioned as a whole), falling back to the network for anything new.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (req.mode === 'navigate') return e.respondWith(page(req));
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;
@@ -30,7 +40,7 @@ self.addEventListener('fetch', (e) => {
           }
           return res;
         })
-        .catch(() => (req.mode === 'navigate' ? caches.match('./') : Response.error()));
+        .catch(() => Response.error());
     }),
   );
 });
