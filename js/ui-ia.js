@@ -50,8 +50,8 @@ export class IaUI {
     }
     const { pronta, modelo, servico } = acervo.ia || {};
     box.innerHTML = `<h3>${tr('Artificial intelligence')}</h3>
-      <form class="card with"><input id="ia-chave" type="password" placeholder="${pronta ? tr('Change the DeepSeek key') : tr('DeepSeek key')}" aria-label="${tr('DeepSeek key')}" autocomplete="off" spellcheck="false"><button type="submit" class="btn main">${tr('Save')}</button></form>
-      <p class="quiet">${tr('{0} The key stays on the Folio server only. When you map a book or ask something, its text goes to {1}.', pronta ? tr('On: {0}, at {1}.', esc(modelo), esc(servico)) : tr('Create a key at platform.deepseek.com and paste it here.'), esc(servico || tr('DeepSeek')))}</p>
+      <form class="card with"><input id="ia-chave" type="password" placeholder="${pronta ? tr('Change the Gemini key') : tr('Gemini key')}" aria-label="${tr('Gemini key')}" autocomplete="off" spellcheck="false"><button type="submit" class="btn main">${tr('Save')}</button></form>
+      <p class="quiet">${tr('{0} The key stays on the Folio server only. When you map a book or ask something, its text goes to {1}.', pronta ? tr('On: {0}, at {1}.', esc(modelo), esc(servico)) : tr('Create a key at aistudio.google.com and paste it here.'), esc(servico || 'Google'))}</p>
       ${pronta ? `<button type="button" class="btn" data-act="ia-tirar">${tr('Turn the AI off')}</button>` : ''}`;
     const por = async (chave) => {
       try {
@@ -74,7 +74,7 @@ export class IaUI {
   /** Sem chave (ou sem servidor), o que dizer no lugar. */
   semIa() {
     if (!acervo.ligado) return `<p class="quiet">${tr('The Folio server is not answering.')}</p>`;
-    return `<p class="quiet">${tr('To use the AI, put your DeepSeek key in Settings.')}</p><button type="button" class="btn" data-act="ajustes">${tr('Open Settings')}</button>`;
+    return `<p class="quiet">${tr('To use the AI, put your Gemini key in Settings.')}</p><button type="button" class="btn" data-act="ajustes">${tr('Open Settings')}</button>`;
   }
   ligaAjustes(box) {
     const b = box.querySelector('[data-act="ajustes"]');
@@ -127,7 +127,7 @@ export class IaUI {
     const custo = ((letras / 3.3 + 3000) * entra + (letras / 45 + 4000) * sai) / 1e6;
     box.innerHTML = `${erro ? `<p>${tr('The analysis did not finish: {0}.', esc(erro))}</p>` : `<p>${tr('The AI reads the book and draws a map of its chapters, episodes, themes and characters. Then it dresses the book in a paper and a cover that suit it.')}</p>`}
       <button type="button" class="btn main" data-act="mapear">${erro ? tr('Try again') : tr('Map this book')}</button>
-      <p class="quiet">${tr('The text goes to {0}. Estimated cost: {1} (double at their peak hours).', esc(acervo.ia.servico), dolares(custo))}</p>`;
+      <p class="quiet">${tr('The text goes to {0}. Estimated cost: {1} on a paid key, nothing on a free one. With a free key, Google may use the text to train its models, and people may read it.', esc(acervo.ia.servico), dolares(custo))}</p>`;
     box.querySelector('[data-act="mapear"]').addEventListener('click', () => this.mapear(box));
   }
 

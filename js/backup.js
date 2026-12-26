@@ -1,6 +1,7 @@
 // The whole library in one file, to keep somewhere safe or take to another device: a ZIP with every PDF as it is (it can
 // be opened without Folio, too), the texts and EPUBs books were made from here, and library.json with everything Folio knows about them: titles, covers, shelves, where
-// you were, bookmarks, all you marked and wrote, and the settings. Bringing one back never takes anything away.
+// you were, bookmarks, all you marked, wrote and noted, and the settings. Bringing one back never takes anything away.
+import { notasDe, porNota } from './acervo.js';
 import { tr } from './i18n.js';
 import { loadShelves, saveShelves } from './arrange.js';
 import { fromOf, relay } from './leaves.js';
@@ -18,6 +19,7 @@ export async function makeBackup(metas, step = () => {}) {
   const files = [];
   const books = [];
   const marks = {};
+  const notes = {};
   const names = new Set();
   for (const m of metas) {
     const kept = await store.getMade(m.id);
@@ -40,6 +42,8 @@ export async function makeBackup(metas, step = () => {}) {
     books.push(book);
     const its = await store.getMarks(m.id);
     if (its.size) marks[m.id] = [...its];
+    const said = await notasDe(m.id);
+    if (said.length) notes[m.id] = said;
   }
   const settings = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -47,7 +51,7 @@ export async function makeBackup(metas, step = () => {}) {
     if (k.startsWith('folio.') && !NOT_KEPT.test(k)) settings[k] = localStorage.getItem(k);
   }
   const made = new Date();
-  const json = new Blob([JSON.stringify({ folio: VERSION, made: made.toISOString(), books, marks, shelves: loadShelves(), settings })], { type: 'application/json' });
+  const json = new Blob([JSON.stringify({ folio: VERSION, made: made.toISOString(), books, marks, notes, shelves: loadShelves(), settings })], { type: 'application/json' });
   const out = await zip([{ name: 'library.json', blob: json }, ...files], (i) => step(i, files.length + 1, i ? files[i - 1].title : ''));
   const day = [made.getFullYear(), made.getMonth() + 1, made.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
   return new File([out], `Folio ${day}.zip`, { type: 'application/zip' });
@@ -95,6 +99,10 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
     const marks = new Map((lib.marks || {})[was.id] || []);
     const mine = here.get(was.fingerprint) || metas.find((m) => m.id === was.id && m.size === was.size);
     if (mine) {
+      const said = (lib.notes || {})[was.id] || []; // (before join: it counts the places of `was` anew)
+      const have = new Set((await notasDe(mine.id)).map((n) => n.id));
+      const across = !!was.turned !== !!mine.turned && (was.turned || mine.turned); // (read from the other end here)
+      for (const n of said) if (!have.has(n.id)) await porNota({ ...n, livro: mine.id, page: across ? across + 1 - n.page : n.page });
       if (await join(mine, was, marks, { pdf: parts.get(file), map: made && parts.get(made.map) })) res.marked.push(mine.id);
       res.joined++;
       continue;
@@ -112,6 +120,7 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
     // (copies: slices of the chosen file would be gone with it)
     await store.addBook(meta, new Blob([await pdf.arrayBuffer()], { type: 'application/pdf' }), cover && new Blob([await cover.arrayBuffer()], { type: 'image/jpeg' }), await madeOf(made, parts));
     for (const [page, strokes] of marks) await store.putMarks(meta.id, page, strokes);
+    for (const n of (lib.notes || {})[was.id] || []) await porNota({ ...n, livro: meta.id });
     if (meta.fingerprint) here.set(meta.fingerprint, meta);
     res.added.push(meta);
   }
