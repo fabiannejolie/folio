@@ -101,7 +101,7 @@ export function mandar() {
 }
 async function mandarJa() {
   try {
-    if (!acervo.ligado && !(await ver())) return;
+    if ((!acervo.ligado && !(await ver())) || !acervo.guarda) return;
     const fila = await feito((await caixa('fila')).getAll());
     acervo.pendentes = fila.length;
     if (!fila.length) return acervo.aoVer && acervo.aoVer();
@@ -158,6 +158,7 @@ async function ver() {
   try {
     const r = await (await pedir('estado', { signal: AbortSignal.timeout(4000) })).json();
     acervo.ligado = true;
+    acervo.guarda = r.acervo !== false; // (the site answers questions but keeps no library)
     acervo.ia = r.ia;
     acervo.quantos = r.quantos;
     acervo.pasta = r.pasta;
@@ -174,7 +175,7 @@ export function buscar(fora = null) {
   return (buscando ||= buscarJa(fora).finally(() => (buscando = null)));
 }
 async function buscarJa(fora) {
-  if (!(await ver())) return [];
+  if (!(await ver()) || !acervo.guarda) return [];
   const todos = [];
   try {
     const aparelho = await nome();

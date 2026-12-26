@@ -24,11 +24,16 @@ const home = (url, ...cookies) => {
   return new Response(null, { status: 302, headers });
 };
 
+// the dictionary, the encyclopedia and the AI (folio.js)
+export { Folio } from './folio.js';
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const back = `${url.origin}/auth/callback`;
     const at = `${req.method} ${url.pathname}`;
+
+    if (url.pathname.startsWith('/api/')) return env.FOLIO.get(env.FOLIO.idFromName('folio')).fetch(req);
 
     // (the address the Google consent screen gives)
     if (at === 'GET /auth/privacy') return new Response(PRIVACY, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });

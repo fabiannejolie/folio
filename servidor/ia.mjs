@@ -6,8 +6,6 @@ import { abertos } from './dicaberto.mjs';
 import { artigo, figura, linguaCerta } from './wikipedia.mjs';
 import { formas, verbetes } from './wikcionario.mjs';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 const PADRAO = { url: 'https://generativelanguage.googleapis.com/v1beta/openai', modelo: 'gemini-3.5-flash-lite' };
 const PRECO = { entra: 0.3, cache: 0.03, sai: 2.5 }; // US$ por milhão de tokens no plano pago; no gratuito não se paga
@@ -23,14 +21,9 @@ const num = (v, a, b) => Math.min(b, Math.max(a, Number(v) || 0));
 const lista = (v) => (Array.isArray(v) ? v : []);
 const erro = (status, message) => Object.assign(new Error(message), { status });
 
-export function rotasDaIA(banco, pasta) {
-  const arquivo = join(pasta, 'config.json');
-  let salvo = {};
-  try {
-    if (existsSync(arquivo)) salvo = JSON.parse(readFileSync(arquivo, 'utf8'));
-  } catch (e) {
-    console.error('config.json', e.message);
-  }
+/** cofre: { ler(), gravar(config) }, where the key is kept. */
+export function rotasDaIA(banco, cofre) {
+  let salvo = cofre.ler();
   const conf = () => ({ ...PADRAO, ...salvo, chave: salvo.chave || process.env.GEMINI_API_KEY || '' });
   const estado = () => {
     const c = conf();
@@ -326,7 +319,7 @@ ${livro}`,
         if (d.chave && !/^[\x21-\x7e]{8,300}$/.test(d.chave.trim())) throw erro(400, 'That does not look like a key');
         novo.chave = d.chave.trim();
       }
-      writeFileSync(arquivo, JSON.stringify(novo, null, 2), { mode: 0o600 });
+      cofre.gravar(novo);
       salvo = novo;
       return json(res, estado()), true;
     }

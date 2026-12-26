@@ -3,7 +3,10 @@
   "name": "folio",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./www", "run_worker_first": ["/auth/*"] },
+  "assets": { "directory": "./www", "run_worker_first": ["/auth/*", "/api/*"] },
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "FOLIO", "class_name": "Folio" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Folio"] }],
   "workers_dev": true,
   "preview_urls": false
 }

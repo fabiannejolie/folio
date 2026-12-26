@@ -3,7 +3,7 @@
 //   PORTA=…  PASTA=…             outra porta, outra pasta para o acervo
 // Atende só este computador. Para usar no celular, publique a porta na sua rede do Tailscale (SERVER.md).
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,18 @@ try {
 const PORTA = +process.env.PORTA || 8795;
 const PASTA = process.env.PASTA || join(RAIZ, 'dados');
 const banco = new Banco(PASTA);
-const ia = rotasDaIA(banco, PASTA);
+const CONFIG = join(PASTA, 'config.json');
+const ia = rotasDaIA(banco, {
+  ler() {
+    try {
+      return existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')) : {};
+    } catch (e) {
+      console.error('config.json', e.message);
+      return {};
+    }
+  },
+  gravar: (c) => writeFileSync(CONFIG, JSON.stringify(c, null, 2), { mode: 0o600 }),
+});
 
 const TIPO = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',

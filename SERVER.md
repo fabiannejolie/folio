@@ -7,6 +7,7 @@ Folio still runs as plain files. With `servidor.mjs` it also gets a library kept
 - To read on your phone, publish the port on your own Tailscale network: `tailscale serve --bg --https=8795 http://127.0.0.1:8795` (`tailscale serve --https=8795 off` undoes it).
 - The AI needs a Gemini key of your own (aistudio.google.com), set in Settings and kept in `dados/config.json`. To use another model, add `"modelo"` to that file.
 - For a backup, stop the server and copy the `dados` folder.
+- On the Cloudflare site (`npm run site`), the dictionary, the encyclopedia and the AI run in the Worker (`worker/folio.js`). It keeps the key, the maps and the conversations; the books stay on your devices and Google Drive. Keep the site behind Cloudflare Access: whoever opens it uses your key.
 
 ## What leaves the computer
 - Reading aloud: nothing, the voice runs in the browser.

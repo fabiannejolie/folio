@@ -153,7 +153,7 @@ export async function artigo(termo, lingua, exato = false) {
 export async function figura(url) {
   const u = new URL(url);
   if (u.protocol !== 'https:' || !/^(?:upload|thumb)\.wikimedia\.org$/.test(u.hostname)) throw new Error('not a Wikimedia picture');
-  const r = await fetch(u, { headers: CAB, signal: AbortSignal.timeout(20000), redirect: 'error' });
+  const r = await fetch(u, { headers: CAB, signal: AbortSignal.timeout(20000), redirect: 'manual' }); // (a redirect is not ok: the Worker has no 'error')
   const tipo = (r.headers.get('content-type') || '').split(';')[0];
   if (!r.ok || !/^image\/(?:jpeg|png|webp|gif)$/.test(tipo)) throw new Error(`picture: ${r.status} ${tipo}`);
   const b = Buffer.from(await r.arrayBuffer());

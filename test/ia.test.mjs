@@ -2,9 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { rotasDaIA } from '../servidor/ia.mjs';
 
 async function ask(answer) {
@@ -17,9 +14,8 @@ async function ask(answer) {
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(said));
   });
   await new Promise((ok) => google.listen(0, '127.0.0.1', ok));
-  const dir = mkdtempSync(join(tmpdir(), 'folio-ia-'));
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ chave: 'a-key-of-mine', url: `http://127.0.0.1:${google.address().port}/v1beta/openai/` }));
-  const ia = rotasDaIA({ palavra: () => null, guardarPalavra: () => {} }, dir);
+  const config = { chave: 'a-key-of-mine', url: `http://127.0.0.1:${google.address().port}/v1beta/openai/` };
+  const ia = rotasDaIA({ palavra: () => null, guardarPalavra: () => {} }, { ler: () => config });
   let got;
   try {
     await ia.rota({ method: 'POST' }, {}, new URL('http://x/api/palavra'), { json: (_, x) => (got = x), corpo: async () => ({ palavra: 'casa', frase: 'A casa caiu.' }) });
