@@ -14,7 +14,7 @@ const HOLD = 420; // ms: held this long on a word, a finger picks it up
 const STILL = 9; // px it may wander meanwhile
 const GRIP = 34; // px round an end of what is picked up, where it can be taken hold of
 const NIB = 0.951; // how high a chisel tip stands, held as it is (ink.js: NIB_ANGLE)
-const NUMS = 1; // the way page numbers are read (text.printedNumbers): a book done by another is done again
+export const NUMS = 1; // the way page numbers are read (text.printedNumbers): a book done by another is done again
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -366,6 +366,14 @@ export class Words {
   pickedText() {
     const P = this.picked;
     return P ? plain(P.t.str.slice(P.a, P.b)) : '';
+  }
+
+  /** Ouvir a partir das palavras apanhadas. */
+  ouvirDaqui() {
+    const P = this.picked;
+    if (!P) return;
+    this.dropPicked();
+    this.app.voz.daqui(P.page, P.a);
   }
 
   /** Highlight what is picked up. */

@@ -7,7 +7,7 @@ import { ROWS } from './lightfield.js';
 import { LEAF_GLSL, SHADE_GLSL } from './airleaf.js';
 import { roomUniforms, ROOM_GLSL } from './room.js';
 import { FAR_CM, NEAR_CM } from './papermaps.js';
-import { CLEAN, LEAF_YEARS_GLSL, NOISE_GLSL, RUB_GLSL, scuffs, SCUFF_CM, YEARS_GLSL } from './years.js';
+import { CLEAN, FALTA_GLSL, faltaUniforms, LEAF_YEARS_GLSL, NOISE_GLSL, RUB_GLSL, scuffs, SCUFF_CM, YEARS_GLSL } from './years.js';
 import { LAMP_GLSL, PAST_RIMS_GLSL, roomLight } from './roomlight.js';
 
 // Day on a flat open page gives the paper exactly the tone it has always had in Folio.
@@ -94,6 +94,16 @@ export const lightUniforms = {
 
 lightUniforms.shadeP0.value = lightUniforms.flameP0.value;
 lightUniforms.shadeP1.value = lightUniforms.flameP1.value;
+
+/** The same for a second open book on the table (dicionario3d.js): it lies elsewhere, so its light is its own. */
+export function ownLight() {
+  const U = {};
+  for (const [k, { value: v }] of Object.entries(lightUniforms)) U[k] = { value: v && v.clone && !v.isTexture ? v.clone() : v };
+  U.dusk = lightUniforms.dusk;
+  U.shadeP0.value = U.flameP0.value;
+  U.shadeP1.value = U.flameP1.value;
+  return U;
+}
 
 /** GLSL: how much of flame 1 comes a place's way: past its shade, through its window's pattern. */
 const BEAM_GLSL = /* glsl */ `
@@ -223,6 +233,8 @@ export function leafUniforms() {
     tBend: { value: CLEAN }, // … how it is waved, creased and frayed: a new one, only waved
     bendAt: { value: new THREE.Vector4(1, 1, 0, 0) },
     bendK: { value: 0 },
+    ...faltaUniforms(), // o que falta das folhas debaixo desta
+    folha: { value: 0 }, // … e qual é ela
     side: { value: 0 }, // lying on the right (0, its front up) or on the left (1, its back up)
     chart: { value: 2 }, // in the air: where its light is kept (airleaf.js)
     leafTint: { value: new THREE.Color(1, 1, 1) }, // endpapers are another stock
@@ -320,6 +332,8 @@ uniform vec3 eye;
 uniform mat3 toWorld;
 ${COMMON}
 ${YEARS_GLSL}
+${FALTA_GLSL}
+uniform float folha;
 ${SHADE_GLSL}
 ${LEAF_GLSL}
 ${ROOM_GLSL}
@@ -518,15 +532,66 @@ void main() {
   }
   // where it ends: a deckled edge, or one frayed by hands, is a fringe of fibres. On the stack the leaf under it shows there
   vec4 bend = texture2D(tBend, pcm * bendAt.xy + bendAt.zw);
+  vec3 fundo = vec3(1.0);
   float inside = (2.0 * bend.b - 1.0) * RIM_CM + 0.03 * (fibres.b - 0.5) * step(bend.b, 0.95);
   float below = 1.0;
+  float ha = 1.0; // onde ainda há papel: num buraco não há o que imprimir
 #ifdef AIR
   if (inside < 0.0) discard;
 #else
   float px = 0.7 * fwidth(pcm.x) + 1e-4;
+  vec3 olhar = normalize(vP - eye);
+  vec3 nF = normalize(vN);
+  if (dot(olhar, nF) > 0.0) nF = -nF;
+  vec3 praFora = normalize(cross(vec3(0.0, 1.0, 0.0), nF)) * (side < 0.5 ? 1.0 : -1.0);
+  vec2 vai = vec2(dot(olhar, praFora), olhar.y) / max(0.05, -dot(olhar, nF));
   if (inside < px) {
     float under = 0.94 - 0.2 * exp(min(0.0, inside) / 0.035) - 0.1 * smoothstep(0.075, 0.095, -inside + 0.05 * (pulp.b - 0.5));
-    below = mix(1.0, under, smoothstep(px, -px, inside));
+    ha = smoothstep(-px, px, inside);
+    below = faltaK.x == 0.0 ? mix(under, 1.0, ha) : 1.0;
+    if (faltaK.x != 0.0 && inside < 0.0) {
+      // pelo buraco se vê o miolo: desce de folha em folha até uma que ainda exista ali
+      float desce = side < 0.5 ? 1.0 : -1.0;
+      float restam = faltaK.x < 0.0 ? 0.0 : side < 0.5 ? faltaK.y - 1.0 - folha : folha;
+      float j = 0.0, passo = 1.0, s = -1.0;
+      bool capa = false; // (não sobrou folha nenhuma: aparece a guarda, colada na capa)
+      vec2 p = pcm;
+      for (int i = 0; i < 34; i++) {
+        j += passo;
+        if (j > restam) {
+          capa = true;
+          break;
+        }
+        p = pcm + vai * j * faltaK.z;
+        p.x -= avanca(side, j / max(1.0, restam));
+        if (p.x > pageSize.x + 0.03 || p.y < -0.03 || p.y > pageSize.y + 0.03) break;
+        s = resta(p, folha + desce * j, max(i > 2 ? 1.5 : 0.0, log2(passo)));
+        if (s > 0.0) break;
+        if (i > 7) passo *= 1.17;
+      }
+      if (s <= 0.0 && !capa) {
+        vec2 q = pcm + vai * restam * faltaK.z;
+        q.x -= avanca(side, 1.0);
+        if (q.x > pageSize.x || q.y < 0.0 || q.y > pageSize.y) discard; // (saiu pelo lado: a capa ou a mesa)
+        capa = true;
+      }
+      if (capa) {
+        p = pcm + vai * max(0.0, restam) * faltaK.z;
+        p.x -= avanca(side, 1.0);
+        s = restam > 0.5 ? resta(p, folha + desce * restam, 1.5) : inside;
+      }
+      float cm = min(j, restam) * faltaK.z;
+      fundo = chamusco(s, faltaK.w) * (0.35 + 0.65 * exp(-1.1 * cm)) * (1.0 - 0.22 * smoothstep(0.0, 0.06, cm) * exp(-s / 0.12));
+      if (!capa) {
+        // rente à beira do que resta é o corte que se vê, como dos lados do bloco: sem emenda entre os dois
+        float ao = pageSize.x - p.x < min(p.y, pageSize.y - p.y) ? p.y : p.x;
+        float falta = min(1.0, min(pageSize.x - pcm.x, min(pcm.y, pageSize.y - pcm.y)) / faltaK.x);
+        vec3 lado = 0.72 * corte(ao, folha + desce * j, falta, 0.5 * cm, 0.0);
+        fundo = mix(fundo, lado, smoothstep(0.1, 0.02, s) * smoothstep(1.0, 6.0, j));
+      }
+      if (capa) fundo = guarda(p, side, s, max(0.12, restam * faltaK.z));
+      fundo = mix(fundo, vec3(1.0), ha);
+    }
   }
 #endif
   float thin = 1.0 - cloudK * (pulp.b - 0.5);
@@ -542,10 +607,13 @@ void main() {
     pg = printed(mapBack, puv + vec2(-along.x, along.y), fibres, pulp.b, press);
     press.x = -press.x;
   }
+  pg = mix(vec3(1.0), pg, ha);
+  press *= ha;
   float inked = 1.0 - dot(pg, vec3(0.2126, 0.7152, 0.0722));
   pg *= pagePaper;
   float seen = smoothstep(0.032, 0.016, length(fwidth(pcm))); // (from far off the fibres can't be told apart)
   vec4 ink = front ? written(inkFront, puv, fibres, pulp.b, seen) : written(inkBack, puv, vec3(1.0 - fibres.x, fibres.yz), pulp.b, seen);
+  ink.a *= ha;
   // (four looks around the spot: what light makes of the print on its way through)
   float dot2 = max(length(dFdx(pcm)), length(dFdy(pcm)));
   float ro = max(throughK.x, 0.5 * dot2);
@@ -589,6 +657,7 @@ void main() {
   }
   vec4 oInk = front ? texture2D(inkBack, sUv) : texture2D(inkFront, sUv);
   far = min(vec3(1.0), far / pagePaper) * mix(vec3(1.0), oInk.rgb, oInk.a); // (a scan's yellowed paper isn't ink)
+  far = mix(vec3(1.0), far, ha);
   vec3 ghost = mix(far, vec3(dot(far, vec3(0.2126, 0.7152, 0.0722))), 0.35); // colour is muted by the fibres
   float ghostK = showThrough * thin;
 #ifdef AIR
@@ -633,7 +702,7 @@ void main() {
     sheet *= 1.0 - laidK * (0.012 * laidT + 0.02 * chainT);
     g += laidK * vec2(0.07 * chainT * sign(fract(cf) - 0.5), 0.1 * sin(6.2831853 * lf) * fine);
   }
-  sheet *= below;
+  sheet *= below * fundo;
   vec2 cg = 1.0 - 2.0 * bend.xy;
   g += (front ? cg : -cg) * bendK + press;
   col *= sheet;
@@ -722,6 +791,7 @@ uniform vec4 years; // toning, foxing, wear, how many leaves
 uniform float bookSeed;
 uniform vec2 pageSize;
 ${YEARS_GLSL}
+${FALTA_GLSL}
 uniform vec3 eye;
 uniform mat3 toWorld;
 uniform vec4 flameP0;
@@ -734,9 +804,115 @@ vec3 glint(vec3 at, vec3 light, vec3 n, vec3 w, vec3 along) {
   float d = dot(a, a);
   return light / (4.0 * max(0.12, dot(L, h) * dot(L, h)) * 0.058 * d * d);
 }
+// O miolo de um livro rasgado ou queimado: do lado do bloco, o olhar segue até a primeira folha que ainda chega ali.
+// ed: onde (ao longo, que folha); o que isso faz à luz e à cor.
+// outro: quanto o que se vê é já da face vizinha (nos cantos); funda: a que distância (cm) da folha de cima está.
+float outro = 0.0, funda = 9.0;
+void canto(vec2 p, float qual, float k, bool dir) {
+  float dx = max(0.0, pageSize.x - p.x), dy = max(0.0, min(p.y, pageSize.y - p.y));
+  float plano = smoothstep(-0.75, 0.75, (dx - dy) / (dx + dy + 0.05)); // 1: a parede é a do alto ou a do pé
+  outro = qual > 1.5 ? plano : 1.0 - plano;
+  funda = max(0.0, dir ? k - pilha.x : pilha.y - k) * faltaK.z;
+}
+vec3 miolo(inout vec4 ed, out float vazio) {
+  vazio = 0.0;
+  float qual = mod(ed.z, 4.0);
+  bool noAr = ed.z > 3.5;
+  vec3 w = normalize(vP - eye);
+  vec3 n = normalize(vN);
+  bool dentro = dot(w, n) > 0.0;
+  if (dentro) n = -n;
+  vec2 vai = anda(vP, n, ed.xy, w);
+  vec3 d = normalize(cross(n, vec3(0.0, 1.0, 0.0)) + vec3(1e-6, 0.0, 0.0));
+  float sobeK = anda(vP, n, ed.xy, d).y;
+  float larguraK = fwidth(ed.y);
+  float fundo = -dot(w, n);
+  if (qual > 1.5 && !noAr) {
+    // (as folhas não ficam a prumo com o corte: anda-se por elas, na horizontal)
+    if (abs(d.z) > 0.15) {
+      float g = w.z / d.z;
+      vai = vec2(w.y, g * sobeK);
+      fundo = max(0.01, (g * d.x - w.x) * sign(n.x));
+    }
+  }
+  if (noAr) {
+    float m = faltaK.w * (0.15 + 0.5 * folioNoise(vec2(ed.x * 1.3, ed.y * 0.09)));
+    return folioStain(0.8 * m, 0.6 * m, 0.4 * m);
+  }
+  if (dentro) discard; // (por dentro, através de um buraco)
+  float longe = 1.7 * faltaK.x / max(0.22, fundo);
+  const float N = 26.0;
+  float passo = longe / N;
+  float lod = clamp(log2(max(abs(vai.y) * passo, larguraK)) - 0.2, 0.0, 3.0);
+  bool dir = vP.x > 0.0;
+  vec2 faixa = noAr ? vec2(-1e5, 1e5) : dir ? vec2(pilha.x - 0.5, faltaK.y + 0.5) : vec2(-0.5, pilha.y + 0.5);
+  float t0 = 0.0, t = 0.0;
+  bool achou = false;
+  vec2 q = ed.xy;
+  for (float i = 0.0; i <= N; i++) {
+    t = (i + 0.02) * passo;
+    q = ed.xy + vai * t;
+    if (dir ? q.y > faixa.y : q.y < faixa.x) {
+      achou = !noAr;
+      vazio = 1.0;
+      break;
+    }
+    if (q.y < faixa.x || q.y > faixa.y || q.x < 0.0 || q.x > (qual > 1.5 ? pageSize.y : pageSize.x)) break;
+    float d = fundo * t;
+    vec2 p = qual > 1.5 ? vec2(pageSize.x - d, q.x) : vec2(q.x, qual < 0.5 ? pageSize.y - d : d);
+    if (resta(p, q.y, lod) >= 0.0) {
+      achou = true;
+      break;
+    }
+    t0 = t;
+  }
+  if (!achou && !noAr) discard;
+  if (achou && t0 > 0.0) for (int i = 0; i < 4; i++) {
+    float m = 0.5 * (t0 + t);
+    vec2 qm = ed.xy + vai * m;
+    float d = fundo * m;
+    vec2 p = qual > 1.5 ? vec2(pageSize.x - d, qm.x) : vec2(qm.x, qual < 0.5 ? pageSize.y - d : d);
+    if (resta(p, qm.y, lod) >= 0.0) t = m;
+    else t0 = m;
+  }
+  q = ed.xy + vai * t;
+  float cm = fundo * t;
+  if (vazio > 0.5) {
+    // o olhar passou por baixo de tudo: a capa
+    vec2 p = qual > 1.5 ? vec2(pageSize.x - cm, q.x) : vec2(q.x, qual < 0.5 ? pageSize.y - cm : cm);
+    canto(p, qual, q.y, dir);
+    return guarda(p, dir ? 0.0 : 1.0, resta(p, dir ? faltaK.y - 1.0 : 0.0, 1.5), (dir ? faltaK.y - pilha.x : pilha.y) * faltaK.z);
+  }
+  vec2 pt = qual > 1.5 ? vec2(pageSize.x - cm, q.x) : vec2(q.x, qual < 0.5 ? pageSize.y - cm : cm);
+  canto(pt, qual, q.y, dir);
+  // o que recua do que está em volta fica no escuro; o que sobressai apanha a luz
+  vec2 u = vec2(q.x / (qual > 1.5 ? pageSize.y : pageSize.x), (q.y + 0.5) / faltaK.y);
+  vec3 c = textureLod(tFalta, u, lod).rgb;
+  vec3 perto = textureLod(tFalta, u, lod + 2.0).rgb;
+  vec3 longe1 = textureLod(tFalta, u, 5.5).rgb;
+  // (a vizinha, neste mesmo ponto)
+  vec2 u2 = vec2(qual > 1.5 ? pt.x / pageSize.x : pt.y / pageSize.y, u.y);
+  vec3 c2 = outro > 0.0 ? textureLod(tFalta, u2, lod).rgb : c;
+  bool noAlto = pt.y > 0.5 * pageSize.y;
+  float falta = qual > 1.5 ? c.r : qual < 0.5 ? c.g : c.b;
+  float falta2 = qual < 1.5 ? c2.r : noAlto ? c2.g : c2.b;
+  float p1 = qual > 1.5 ? perto.r : qual < 0.5 ? perto.g : perto.b;
+  float p2 = qual > 1.5 ? longe1.r : qual < 0.5 ? longe1.g : longe1.b;
+  float sobe = faltaK.x * (4.5 * (p1 - falta) + 0.55 * (p2 - falta));
+  // ao longo do corte, sem parar nos cantos
+  float dx = pageSize.x - pt.x;
+  float ao = pt.y + dx * clamp(6.0 * (pt.y / pageSize.y - 0.5), -1.0, 1.0);
+  // (as linhas das folhas ondulam menos que o corte)
+  ed.xy = vec2(ao, mix(ed.y, q.y, mix(0.06, 1.0, smoothstep(0.0, 0.5, outro))));
+  return corte(ao, q.y, mix(falta, falta2, outro), length(vec2(dx, min(pt.y, pageSize.y - pt.y)) * vec2(1.0 - (qual > 1.5 ? outro : 1.0 - outro), qual > 1.5 ? outro : 1.0 - outro)), sobe * (1.0 - outro));
+}
 void main() {
+  vec4 vEdge = vEdge0;
+  vec3 furos = vec3(1.0);
+  float vazio = 0.0;
+  if (faltaK.x > 0.0) furos = miolo(vEdge, vazio);
   // the stack's lines wander a little, and no stretch of it looks like the last
-  float v = vEdge.y + 41.0 * floor(mod(vEdge.z, 4.0)) + 1.6 * (folioNoise(vec2(vEdge.x * 0.21, vEdge.y * 0.05)) - 0.5);
+  float v = vEdge.y + (faltaK.x > 0.0 ? 0.0 : 41.0 * floor(mod(vEdge.z, 4.0))) + 1.6 * (folioNoise(vec2(vEdge.x * 0.21, vEdge.y * 0.05)) - 0.5);
   vec2 uv = vec2(vEdge.x / 12.0 + floor(v / 128.0) * 0.37, v / 128.0);
   float l = texture2D(map, uv).r / 0.74;
   // sections, and leaves handled more or less
@@ -746,15 +922,25 @@ void main() {
   l *= 1.0 - open * 0.45 * smoothstep(0.35, 0.75, folioNoise(vec2(vEdge.y * 0.55 + 3.0, vEdge.x * 0.4)));
   vec3 past = vec3(1.0);
   if (years.x + years.y + years.z > 0.0) {
-    past = folioEdges(vEdge.x, vEdge.y, mod(vEdge.z, 4.0), pageSize, years, bookSeed, l);
+    float l0 = l;
+    float face = mod(vEdge.z, 4.0);
+    past = folioEdges(vEdge.x, vEdge.y, face, pageSize, years, bookSeed, l);
+    if (outro > 0.0) past = mix(past, folioEdges(vEdge.x, vEdge.y, face > 1.5 ? (vP.y > 0.0 ? 0.0 : 1.0) : 2.0, pageSize, years, bookSeed, l0), outro);
+  }
+  if (vazio > 0.5) {
+    l = 1.0;
+    past = vec3(1.0);
   }
   // (a block of leaves in the air doesn't stand in its own shadow: jump.js)
   vec3 s = vEdge.z > 3.5 ? vec3(1.0) : leafShade(vP);
   vec3 e = litBy(s);
+  if (outro > 0.0) e = mix(e, vE2 * domeK + vF2.z * s.x * nearer(vP) * keyTone * keyK + bothLamps(vF2.x * s.y * flame0, vF2.y * s.z * beamAt(vP) * flame1), outro);
+  // (junto à folha de cima, o corte rasgado já se inclina para a luz da página)
+  if (faltaK.x > 0.0) e *= 1.0 + (vazio > 0.5 ? 0.75 * exp(-funda / 1.2) : 0.95 * exp(-funda / 0.28) + 0.25 * exp(-funda / 1.4));
   // (light goes in between the leaves and less comes out again: even turned full to the window an edge is darker than a page)
   float full = dot(e, vec3(0.33, 0.5, 0.17));
   if (full > 0.76) e *= (0.76 + 0.4 * (full - 0.76)) / full;
-  vec3 c = color * past * l * e * mix(1.0, 0.085, dusk);
+  vec3 c = color * past * furos * l * e * mix(1.0, 0.085, dusk);
   if (gilt > 0.0) {
     // gold leaf over the cut edges, burnished: a mirror in which every section and every leaf lies a little
     // differently, so that the room and a flame show in it as streaks
@@ -771,9 +957,9 @@ void main() {
   }
   gl_FragColor = vec4(folioOut(c), 1.0);
 }`,
-      { ...roomUniforms, map: { value: map }, color: { value: new THREE.Color(color) }, gilt: { value: 0 }, years: { value: new THREE.Vector4() }, bookSeed: { value: 0 }, pageSize: { value: new THREE.Vector2(15, 22.6) } },
-      'attribute vec4 aEdge;\nvarying vec4 vEdge;',
-      'vEdge = aEdge;',
+      { ...roomUniforms, map: { value: map }, color: { value: new THREE.Color(color) }, gilt: { value: 0 }, years: { value: new THREE.Vector4() }, bookSeed: { value: 0 }, pageSize: { value: new THREE.Vector2(15, 22.6) }, ...faltaUniforms() },
+      'attribute vec4 aEdge;\nattribute vec3 aE2;\nattribute vec3 aF2;\nvarying vec4 vEdge0;\nvarying vec3 vE2;\nvarying vec3 vF2;',
+      'vEdge0 = aEdge;\n  vE2 = aE2;\n  vF2 = aF2;',
     ),
     side: THREE.DoubleSide,
   });
@@ -864,8 +1050,10 @@ export function makeHollowMaterial(color = '#8d8372') {
  * The table, in the page's own colour (palette.js), in all the light there is: the day the book leaves it, and a lamp's
  * pool. Like the shelf's floor (stage.js) it is laid over the page as a veil: what it darkens, and what it adds.
  */
-export function makeTableMaterial() {
+export function makeTableMaterial({ over = false } = {}) {
   return new THREE.ShaderMaterial({
+    // (over: the table is there already, under another book: only the shadow this one adds)
+    defines: over ? { OVER: 1 } : {},
     ...lit(
       /* glsl */ `
 uniform float strength;
@@ -921,6 +1109,17 @@ void main() {
   // the table round a lamp's pool goes dark sooner than the pages do: they are what you look at
   vec3 lamps = bothLamps(g0 * flame0 * (g0 / (g0 + 0.5)), g1 * flame1 * mix(g1 / (g1 + 0.5), 0.74, beamOn));
   float soft = shadeOf(vP.xy, -keyDir.xy / keyDir.z * up, 5.5);
+#ifdef OVER
+  float b0 = flameP0.w * max(0.0, d0.z) / (r0 * sqrt(r0));
+  float b1 = flameP1.w * max(0.0, d1.z) / (r1 * sqrt(r1)) * shadeAtLamp(vP) * beamAt(vP);
+  vec3 bare = vec3(0.48, 0.5, 0.526) * domeK + vec3(0.52, 0.5, 0.474) * nearer(vP * 1.5) * keyK
+    + bothLamps(b0 * flame0 * (b0 / (b0 + 0.5)), b1 * flame1 * mix(b1 / (b1 + 0.5), 0.74, beamOn));
+  vec3 left = vec3(0.48, 0.5, 0.526) * gets.x * domeK * (1.0 - 0.16 * soft) + vec3(0.52, 0.5, 0.474) * gets.w * nearer(vP * 1.5) * keyK * (1.0 - 0.42 * soft) + lamps;
+  float keeps = clamp(dot(left, vec3(1.0)) / max(1e-4, dot(bare, vec3(1.0))), 0.0, 1.0);
+  float falls = 1.0 - pow(keeps, 1.0 / 2.2);
+  gl_FragColor = vec4(vec3(0.0), falls + step(0.002, falls) * (folioHash(gl_FragCoord.xy) - 0.5) / 255.0) * strength;
+  return;
+#endif
   // (the window's light is a little warm, the room's a little cool: together the wall's own colour)
   vec3 day = (vec3(0.48, 0.5, 0.526) * gets.x * domeK * (1.0 - 0.16 * soft) + vec3(0.52, 0.5, 0.474) * gets.w * s.x * nearer(vP * 1.5) * keyK * (1.0 - 0.42 * soft)) * ring;
   vec3 want = folioEase(mix(paint * (day + lamps), vec3(0.03, 0.027, 0.023) * lamps, black));
@@ -984,13 +1183,13 @@ export function edgesPicture(aniso, onLoad) {
 }
 
 /** Materials for the one open book there is (openbook.js); `dressOpenBook` gives them a book's colours. */
-export function openBookMaterials(map) {
+export function openBookMaterials(map, { over = false } = {}) {
   return {
     edge: makeEdgeMaterial({ map, color: PAGE_EDGE }),
     cloth: makeClothMaterial({ color: '#5c1f22' }),
     band: makeBandMaterial({ light: SILK[0], deep: SILK[1] }),
     hollow: makeHollowMaterial(),
-    table: makeTableMaterial(),
+    table: makeTableMaterial({ over }),
   };
 }
 
@@ -1009,6 +1208,9 @@ export function dressOpenBook(mats, { cloth, maps, paper, book }) {
   e.years.value.set(paper.ageTone, paper.foxK, paper.wear, book.leaves);
   e.bookSeed.value = book.seed;
   e.pageSize.value.set(book.W, book.H);
+  e.tFalta.value = book.falta || CLEAN;
+  if (book.falta) e.faltaK.value.set(Math.max(...paper.dano.slice(2)), book.leaves, book.esp, paper.dano[1]);
+  else e.faltaK.value.set(0, 0, 0, 0);
   u.endColor.value.copy(paper.tint).multiply(paper.skin ? END_OF_SKIN : END_TINT);
   u.years.value.set(paper.worn, paper.settings.age, book.seed, book.leather ? 1 : 0);
   u.paperPast.value.set(paper.ageTone, paper.foxK);

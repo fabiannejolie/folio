@@ -112,7 +112,7 @@ export class ReaderFit {
     const pos = _P.copy(fit.pos).sub(anchor);
     const box = this.bookLocalBox();
     // bookmark flags stand up from the head
-    const head = this.flagsUp ? (FLAG.H - FLAG.STUCK + 0.15) * (d.Hc / 22.6) : 0;
+    const head = this.flagsUp ? (FLAG.H + 0.15) * (d.Hc / 22.6) : 0;
     let left = Infinity;
     let right = -Infinity;
     let top = Infinity;
@@ -173,9 +173,12 @@ export class ReaderFit {
     const w = this.halfWidth;
     const h = d.Hc / 2;
     F.rise = (l) => (l.cone ? 34 : l.rise + 1.5);
+    // (com o dicionário ao lado, fica atrás do meio dos dois livros)
+    const meio = (this.app.livroDic ? this.app.livroDic.meio : 0) || (this.app.cartela ? this.app.cartela.meio : 0);
     F.foot = (l, side) => {
       const r = l.foot;
-      if (l.cone) return F.at.set(side * 5, h + 2, -d.bt);
+      if (l.cone) return F.at.set(side * 5 + meio, h + 2, -d.bt);
+      if (meio) return F.at.set(side * Math.max(0, w - r - 1.2) + meio, h + r + 0.7, -d.bt);
       if (b.top / cm > 1.5 * r) return F.at.set(side * Math.max(0, w - r - 1.2), h + r + 0.7, -d.bt);
       return F.at.set(side * (w + 0.82 * r), h + 0.68 * r, -d.bt);
     };

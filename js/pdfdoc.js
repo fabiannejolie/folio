@@ -1,7 +1,9 @@
 // pdf.js wrapper: open documents, render pages to canvases through a single serial queue
 // (keeps memory flat on iPad), read metadata/outline, analyse cover colours.
 
+import { tr } from './i18n.js';
 import * as pdfjsLib from '../vendor/pdfjs/pdf.min.mjs';
+import { comoLivro, limpar } from './escan.js';
 import { onRight } from './leaves.js';
 import { printing, Sheets } from './press.js';
 
@@ -18,11 +20,12 @@ const DOC_OPTS = {
   CanvasFactory: Sheets,
 };
 
-export async function openPdf(bytes) {
+/** escan: o que se sabe do livro como digitalização (meta.escan, escan.js). */
+export async function openPdf(bytes, escan = null) {
   // pdf.js transfers (detaches) the buffer it is given, so hand it a copy.
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
   const task = pdfjsLib.getDocument({ data, ...DOC_OPTS });
-  return task.promise;
+  return comoLivro(await task.promise, escan);
 }
 
 /** The same document, its last page first: how a PDF that is read from right to left lies in Folio (leaves.js). */
@@ -31,8 +34,11 @@ export function turnedDoc(doc) {
   const own = { real: doc, back, getPage: (n) => doc.getPage(back(n)), getPageIndex: async (ref) => doc.numPages - 1 - (await doc.getPageIndex(ref)) };
   return new Proxy(doc, { get: (d, k) => (k in own ? own[k] : typeof d[k] === 'function' ? d[k].bind(d) : d[k]) });
 }
-/** A book's PDF, the way round it is read. */
-export const openBookPdf = async (bytes, meta) => (meta.turned ? turnedDoc(await openPdf(bytes)) : openPdf(bytes));
+/** A book's PDF, the way round it is read: as escan.js has it, or (one that came in a backup of the original Folio) turned. */
+export const openBookPdf = async (bytes, meta) => {
+  const doc = await openPdf(bytes, meta.escan);
+  return meta.turned ? turnedDoc(doc) : doc;
+};
 
 export async function readMeta(doc, fileName) {
   let title = '';
@@ -86,14 +92,14 @@ async function usualShape(doc) {
   return shapes[shapes.length >> 1];
 }
 
-export function prettyFileName(name = 'Untitled') {
+export function prettyFileName(name = tr('Untitled')) {
   return (
     name
       .replace(/\.pdf$/i, '')
       .replace(/[_]+/g, ' ')
       .replace(/\s*-\s*/g, ' – ')
       .replace(/\s+/g, ' ')
-      .trim() || 'Untitled'
+      .trim() || tr('Untitled')
   );
 }
 
@@ -205,14 +211,80 @@ export async function renderPageToCanvas(doc, pageNum, boxW, boxH, { background 
   const oy = Math.round((canvas.height - vp.height) / 2);
   ctx.save();
   ctx.translate(ox, oy);
+  await soltarTexto(page, ctx, vp, doc.limpa);
   const draw = () => page.render({ canvasContext: ctx, viewport: vp, intent: 'display', annotationMode: pdfjsLib.AnnotationMode.ENABLE }).promise;
   if (press) canvas.typed = await printing(doc, ctx, press, pageNum, draw);
   else await draw();
   ctx.restore();
   page.cleanup();
+  if (doc.limpa || page.fora) sweep(canvas, page.fora, [ox, oy, Math.round(vp.width), Math.round(vp.height)], doc.limpa);
   if (canvas.width - vp.width >= 2) paperBeyond(canvas, ox, vp.width, true);
   if (canvas.height - vp.height >= 2) paperBeyond(canvas, oy, vp.height, false);
   return canvas;
+}
+
+/**
+ * Há PDFs (ebooks convertidos) que recortam a página numa janela mais estreita que as linhas: a última letra de cada uma fica
+ * pela metade. As letras estão lá: a janela retangular que corta texto cresce até onde ele vai. As outras ficam como estão.
+ */
+async function soltarTexto(page, ctx, vp, limpa) {
+  if (limpa) return;
+  const { items } = await page.getTextContent().catch(() => ({ items: [] }));
+  const m = vp.transform;
+  const { e: ox } = ctx.getTransform();
+  // de onde a onde vai cada trecho, em pontos da imagem
+  const fios = items
+    .filter((t) => t.str && t.str.trim() && Math.abs(t.transform[1]) < 0.01 * Math.abs(t.transform[0]))
+    .map((t) => [m[0] * t.transform[4] + m[4] + ox, m[0] * (t.transform[4] + t.width) + m[4] + ox]);
+  if (!fios.length || Math.abs(m[1]) > 1e-6) return;
+  const perto = 0.05 * vp.width;
+  let pts = [];
+  let reto = true;
+  const proto = CanvasRenderingContext2D.prototype;
+  const espia = (nome, ve) => {
+    ctx[nome] = function (...a) {
+      ve(...a);
+      return proto[nome].apply(this, a);
+    };
+  };
+  espia('beginPath', () => ((pts = []), (reto = true)));
+  espia('moveTo', (x, y) => pts.push([x, y]));
+  espia('lineTo', (x, y) => pts.push([x, y]));
+  espia('rect', (x, y, w, h) => pts.push([x, y], [x + w, y], [x + w, y + h], [x, y + h]));
+  for (const n of ['bezierCurveTo', 'quadraticCurveTo', 'arc', 'arcTo', 'ellipse']) espia(n, () => (reto = false));
+  ctx.clip = function (...a) {
+    const T = this.getTransform();
+    if (a[0] instanceof Path2D || !reto || pts.length < 4 || Math.abs(T.b) + Math.abs(T.c) > 1e-6) return proto.clip.apply(this, a);
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    if (!pts.every(([x, y]) => (x === x0 || x === x1) && (y === y0 || y === y1))) return proto.clip.apply(this, a);
+    let [l, r] = [T.a * x0 + T.e, T.a * x1 + T.e];
+    if (l > r) [l, r] = [r, l];
+    const passa = Math.max(0, ...fios.filter(([p, q]) => p < r && q > r - 0.004 * vp.width && q < r + perto).map(([, q]) => q - r + 0.02 * vp.width));
+    const antes = Math.max(0, ...fios.filter(([p, q]) => q > l && p < l - 0.002 * vp.width && p > l - perto).map(([p]) => l - p + 0.01 * vp.width));
+    if (!passa && !antes) return proto.clip.apply(this, a);
+    const [nl, nr] = [(l - antes - T.e) / T.a, (r + passa - T.e) / T.a];
+    proto.beginPath.call(this);
+    proto.rect.call(this, Math.min(nl, nr), y0, Math.abs(nr - nl), y1 - y0);
+    return proto.clip.apply(this, a);
+  };
+}
+
+/** Uma digitalização limpa (escan.js): só a parte da folha em que a página está. */
+function sweep(canvas, fora, [x, y, w, h], limpa) {
+  try {
+    if (x <= 1 && y <= 1) return void limpar(canvas, fora, limpa);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').drawImage(canvas, -x, -y);
+    limpar(c, fora, limpa);
+    canvas.getContext('2d').drawImage(c, x, y);
+    c.width = c.height = 1;
+  } catch (e) {
+    console.warn('limpeza', e);
+  }
 }
 
 /**

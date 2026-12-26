@@ -1,5 +1,6 @@
 // How a book made from a text is set (textbook.js, js/type): what it looks like in each style, on small pictures of its own
 // first page, and the few things there are to change about one. A book lying open is set anew where it lies.
+import { tr } from './i18n.js';
 import { ICON, nameIt } from './icons.js';
 import { PAPER_TYPES } from './paper.js';
 import { openPdf, renderPageToCanvas } from './pdfdoc.js';
@@ -10,33 +11,33 @@ import { $, choose, esc, fill, slider } from './ui-common.js';
 import { FACE_TILES, SKIN_TILES, tile } from './ui-pictures.js';
 
 const NAMES = {
-  novel: 'Novel',
-  essay: 'Essay',
-  modern: 'Modern',
-  classic: 'Classic',
-  critical: 'Critical',
-  antique: 'Antique',
-  press: 'Fine press',
-  roll: ['Papyrus roll', 'c. 100'],
-  eadui: ['English scribe', 'c. 1020'],
+  novel: tr('Novel'),
+  essay: tr('Essay'),
+  modern: tr('Modern'),
+  classic: tr('Classic'),
+  critical: tr('Critical'),
+  antique: tr('Antique'),
+  press: tr('Fine press'),
+  roll: [tr('Papyrus roll'), 'c. 100'],
+  eadui: [tr('English scribe'), 'c. 1020'],
   gutenberg: ['Gutenberg', '1455'],
   alcala: ['Alcalá', '1514'],
   oxford: ['Oxford', '1670'],
   fraktur: ['Fraktur', 'c. 1900'],
-  kurrent: ['Kurrent letter', 'c. 1850'],
-  neue: ['New Typography', '1928'],
-  typescript: ['Typescript', 'c. 1950'],
-  song: ['Song print', 'c. 1100'],
-  sutra: ['Gold on indigo', 'c. 1100'],
-  shanghai: ['Shanghai', 'c. 1930'],
+  kurrent: [tr('Kurrent letter'), 'c. 1850'],
+  neue: [tr('New Typography'), '1928'],
+  typescript: [tr('Typescript'), 'c. 1950'],
+  song: [tr('Song print'), 'c. 1100'],
+  sutra: [tr('Gold on indigo'), 'c. 1100'],
+  shanghai: [tr('Shanghai'), 'c. 1930'],
 };
 const nameOf = (id) => [].concat(NAMES[id] || id)[0];
 const SWITCHES = [
-  ['even', 'Even right edge'],
-  ['spaced', 'Space between paragraphs'],
-  ['endnotes', 'Notes at the end'],
-  ['head', 'Title on every page'],
-  ['hyphens', 'Divide words'],
+  ['even', tr('Even right edge')],
+  ['spaced', tr('Space between paragraphs')],
+  ['endnotes', tr('Notes at the end')],
+  ['head', tr('Title on every page')],
+  ['hyphens', tr('Divide words')],
 ];
 const tidy = (c) => Object.fromEntries(Object.entries(c).filter(([k, v]) => v !== undefined && v !== START[k] && !(k === 'easy' && !v)));
 const same = (a, b) => JSON.stringify(Object.entries(tidy(a)).sort()) === JSON.stringify(Object.entries(tidy(b)).sort());
@@ -51,27 +52,27 @@ export class TypeUI {
     const suits = (text.suits || []).filter((k) => CURIOS[k] && !CURIOS[k].hidden);
     const body = this.openPanel(
       'type',
-      'Type',
+      tr('Type'),
       `<div data-pane="now">
-         <section><div class="styles" role="radiogroup" aria-label="Style">${this.stylesFor(text).map(pic).join('')}</div></section>
-         ${suits.length ? `<section><button type="button" class="more" data-tab="then"><span>Curiosities</span>${ICON.right}</button></section>` : ''}
-         <section id="ty-faces"><div class="faces" role="radiogroup" aria-label="Typeface">${Object.keys(TYPES)
+         <section><div class="styles" role="radiogroup" aria-label="${tr('Style')}">${this.stylesFor(text).map(pic).join('')}</div></section>
+         ${suits.length ? `<section><button type="button" class="more" data-tab="then"><span>${tr('Curiosities')}</span>${ICON.right}</button></section>` : ''}
+         <section id="ty-faces"><div class="faces" role="radiogroup" aria-label="${tr('Typeface')}">${Object.keys(TYPES)
            .map((k) => `<button type="button" role="radio" data-face="${k}" aria-checked="false"><i style="${tile('faces', FACE_TILES.indexOf(k), FACE_TILES.length).replace('background-image', '--m').replace('background-size', '--s').replace('background-position', '--at')}"></i><small>${esc(TYPES[k].name)}</small></button>`)
            .join('')}</div></section>
        </div>
-       ${suits.length ? `<div data-pane="then"><button type="button" class="more back" data-tab="now">${ICON.left}<span>Curiosities</span></button><section><div class="styles" role="radiogroup" aria-label="Curiosities">${suits.map(pic).join('')}</div></section></div>` : ''}
-       <section class="line" id="ty-easy" hidden><span>Easier to read</span><button type="button" class="switch" role="switch" aria-label="Easier to read"></button></section>
+       ${suits.length ? `<div data-pane="then"><button type="button" class="more back" data-tab="now">${ICON.left}<span>${tr('Curiosities')}</span></button><section><div class="styles" role="radiogroup" aria-label="${tr('Curiosities')}">${suits.map(pic).join('')}</div></section></div>` : ''}
+       <section class="line" id="ty-easy" hidden><span>${tr('Easier to read')}</span><button type="button" class="switch" role="switch" aria-label="${tr('Easier to read')}"></button></section>
        <section id="ty-steps">${[
-         ['size', 'Size', 'small', 'large'],
-         ['lead', 'Space between lines', 'tight', 'airy'],
-         ['wide', 'Margins', 'narrow', 'broad'],
+         ['size', tr('Size'), 'small', 'large'],
+         ['lead', tr('Space between lines'), 'tight', 'airy'],
+         ['wide', tr('Margins'), 'narrow', 'broad'],
        ]
          .map(([k, name, from, to]) => slider({ k, min: 0, max: STEPS[k] - 1, step: 1, value: t.choice[k] ?? START[k], name, from, to }).replace('</span>', `<i style="left:calc(13px + (100% - 26px) * ${(START[k] / (STEPS[k] - 1)).toFixed(4)})"></i></span>`))
          .join('')}</section>
-       <details id="ty-more"><summary>${ICON.right}<span>Details</span></summary>${SWITCHES.map(([k, name]) => `<div class="line" data-line="${k}"><span>${name}</span><button type="button" class="switch" role="switch" data-k="${k}" aria-label="${name}"></button></div>`).join('')}</details>
-       <section class="line"><span>New books too</span><button type="button" class="switch" id="ty-new" role="switch" aria-label="Set new books like this"></button></section>
-       <div class="confirm" id="ty-sure" hidden><span>Your handwriting moves along with its lines</span><button type="button" class="btn main" data-act="yes" aria-label="Go ahead">${ICON.check}</button><button type="button" class="btn" data-act="no" aria-label="Leave it as it is">${ICON.close}</button></div>`,
-      `<button type="button" class="ib" id="ty-own" aria-label="The style as it came" title="The style as it came">${ICON.reset}</button>`,
+       <details id="ty-more"><summary>${ICON.right}<span>${tr('Details')}</span></summary>${SWITCHES.map(([k, name]) => `<div class="line" data-line="${k}"><span>${name}</span><button type="button" class="switch" role="switch" data-k="${k}" aria-label="${name}"></button></div>`).join('')}</details>
+       <section class="line"><span>${tr('New books too')}</span><button type="button" class="switch" id="ty-new" role="switch" aria-label="${tr('Set new books like this')}"></button></section>
+       <div class="confirm" id="ty-sure" hidden><span>${tr('Your handwriting moves along with its lines')}</span><button type="button" class="btn main" data-act="yes" aria-label="${tr('Go ahead')}">${ICON.check}</button><button type="button" class="btn" data-act="no" aria-label="${tr('Leave it as it is')}">${ICON.close}</button></div>`,
+      `<button type="button" class="ib" id="ty-own" aria-label="${tr('The style as it came')}" title="${tr('The style as it came')}">${ICON.reset}</button>`,
     );
     this.tabs(body, CURIOS[t.choice.style] ? 'then' : 'now', () => this.typePictures());
     // (the panel's body stays when what is in it goes: listened to once)
@@ -177,7 +178,7 @@ export class TypeUI {
     } catch (err) {
       if (!t.again) {
         console.error(err);
-        this.toast('It could not be set like this', 5000);
+        this.toast(tr('It could not be set like this'), 5000);
         t.choice = { ...meta.text.choice, style: meta.text.style };
       }
     }

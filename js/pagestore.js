@@ -8,8 +8,11 @@ let dbp = null;
 
 function open() {
   return (dbp ||= new Promise((resolve, reject) => {
-    const req = indexedDB.open(NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('pages', { keyPath: 'key' }).createIndex('at', 'at');
+    const req = indexedDB.open(NAME, 2); // (2: as de antes podiam ter letras cortadas, pdfdoc.js soltarTexto)
+    req.onupgradeneeded = () => {
+      if (req.result.objectStoreNames.contains('pages')) req.result.deleteObjectStore('pages');
+      req.result.createObjectStore('pages', { keyPath: 'key' }).createIndex('at', 'at');
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = req.onblocked = () => reject(req.error || new Error('blocked'));
   }));

@@ -154,8 +154,9 @@ const RING_LIT = [...Array(4).keys()].flatMap((k) => [0, 3, 6, 9, 13, 18, 23, 26
 
 export class OpenBook {
   /** mats: { edge, cloth, band, hollow, table } (bookmats.js). One of these serves every book you open (`use`). */
-  constructor(mats) {
+  constructor(mats, U = lightUniforms) {
     this.mats = mats;
+    this.U = U; // the light its materials read
     this.group = new THREE.Group();
     this.group.name = 'open book';
     this.field = new LightField();
@@ -188,7 +189,7 @@ export class OpenBook {
     const LL = [0, 2, 4, 7, 10, 12, NLAY];
     const face = { a: NLAY, b: NARC, ra: LL, rb: [0, 2, 4, 7, 10, 14, 19, 25, 32, 38, NARC] };
     const fore = { a: NLAY, b: FORE, ra: LL, rb: [0, 2, 6, 10, FORE] };
-    this.edges = new Piece([face, face, face, face, fore, fore].map((g) => ({ ...g })), mats.edge, { extra: { aEdge: 4 } });
+    this.edges = new Piece([face, face, face, face, fore, fore].map((g) => ({ ...g })), mats.edge, { extra: { aEdge: 4, aE2: 3, aF2: 3 } });
     const board = { a: RIM.length - 1, b: RING, ra: RIM_LIT, rb: RING_LIT };
     this.boards = new Piece([{ ...board }, { ...board, flip: true }], mats.cloth, { extra: { aCloth: 4 } });
     // headbands: a silk-wound core along the arch at the head and at the tail
@@ -290,7 +291,7 @@ export class OpenBook {
     this.glow = glow;
     this.pockets.setRig(rig);
     this.shade.setRig(rig);
-    const u = lightUniforms;
+    const u = this.U;
     u.tE.value = this.field.texE;
     u.tK.value = this.field.texK;
     u.tV.value = this.field.texV;
@@ -346,6 +347,7 @@ export class OpenBook {
     for (const p of this.pieces) if (p !== this.hollow) yield* p.light(bulk, rig, glow);
     this.against(rig);
     for (const p of this.pieces) if (p !== this.hollow) p.spread();
+    this.nosCantos();
     // down in the hollow the light goes out quickly
     const H = this.hollow;
     const s = (rig.dome.color[1] + 0.5 * this.pockets.key.e) * 0.45;
@@ -357,6 +359,33 @@ export class OpenBook {
       H.E[i * 3 + 2] = k * 0.9;
     }
     H.geometry.attributes.aE.needsUpdate = true;
+  }
+
+  /**
+   * Num miolo rasgado, os cantos já não são quinas: ao chegar a um, cada face leva também a luz da outra (aE2, aF2), para que
+   * a passagem não desenhe uma linha.
+   */
+  nosCantos() {
+    const { E, F, aE2, aF2, geometry } = this.edges;
+    const face = (NLAY + 1) * NS;
+    for (let sd = 0; sd < 2; sd++) {
+      const alto = sd * face;
+      const pe = (2 + sd) * face;
+      const frente = 4 * face + sd * (NLAY + 1) * (FORE + 1);
+      for (const [de, para] of [[E, aE2], [F, aF2]])
+        for (let l = 0; l <= NLAY; l++)
+          for (let c = 0; c < 3; c++) {
+            const f0 = (frente + l * (FORE + 1)) * 3 + c;
+            for (let i = 0; i < NS; i++) {
+              para[(alto + l * NS + i) * 3 + c] = de[f0 + FORE * 3];
+              para[(pe + l * NS + i) * 3 + c] = de[f0];
+            }
+            const a = de[(alto + l * NS + NARC) * 3 + c];
+            const b = de[(pe + l * NS + NARC) * 3 + c];
+            for (let j = 0; j <= FORE; j++) para[f0 + j * 3] = b + (a - b) * (j / FORE);
+          }
+    }
+    geometry.attributes.aE2.needsUpdate = geometry.attributes.aF2.needsUpdate = true;
   }
 
   /** The table keeps the share of each light that reaches it (its shader knows what the bare table would get). */
@@ -410,11 +439,12 @@ export class OpenBook {
 
   /** The light and shadow of the leaves in the air (`sheets`, from the right-hand side to the left). */
   fly(renderer, sheets) {
-    lightUniforms.shadeLevel.value = this.level;
-    const { domeK, keyK } = lightUniforms;
+    const { U } = this;
+    U.shadeLevel.value = this.level;
+    const { domeK, keyK } = U;
     this.pockets.domeK = domeK.value.toArray();
     this.pockets.keyK = keyK.value.y;
-    lightUniforms.alone.value = sheets.length > 1 ? 0 : 1;
+    U.alone.value = sheets.length > 1 ? 0 : 1;
     this.pockets.update(sheets, this.shape, this.tops, this.glow);
     this.shade.render(renderer, sheets, this.rest, this.level);
   }
@@ -437,6 +467,15 @@ export class OpenBook {
       aEdge[q * 4 + 3] = d;
       q++;
     };
+    for (let sd = 0; sd < 2; sd++) {
+      const x = (f) => {
+        const l = (1 - f) * NLAY;
+        const i = Math.min(NLAY - 1, Math.floor(l));
+        return Math.abs(lerp(S[sd].X[i * NS + NARC], S[sd].X[(i + 1) * NS + NARC], l - i));
+      };
+      for (let i = 0; i < 9; i++) this.mats.edge.uniforms.talude.value[sd * 9 + i] = x(i / 8) - x(0);
+    }
+    this.mats.edge.uniforms.pilha.value.set(leaves - (S[0].h / tp) * leaves, (S[1].h / tp) * leaves);
     // (which leaf of the book a layer is: the first lies lowest on the left, the last lowest on the right)
     const leafAt = (sd, l, n) => (sd ? (l / NLAY) * n : leaves - (l / NLAY) * n);
     for (const e of [1, -1])

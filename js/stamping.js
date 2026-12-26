@@ -5,6 +5,7 @@
 // where the bare die presses the cloth flat, blue where a leather label is laid on. `stamped` turns that into the
 // artwork the binding's material reads (binding.js), whose alpha says how deep it was pressed.
 
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { clamp, hash01 } from './anim.js';
 import { luminance, hexToRgb, FONTS } from './textures.js';
@@ -463,7 +464,7 @@ export function capitals(text) {
 
 /** A title and what follows it: "Flatland: A Romance of Many Dimensions" → [Flatland, A Romance of Many Dimensions]. */
 export function titleParts(title) {
-  const t = String(title || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || 'Untitled';
+  const t = String(title || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || tr('Untitled');
   const m = t.match(/^(.{3,}?)(?:\s*[:;]\s+|\s+[–—-]\s+|\s+(?=[([]))(.{2,})$/);
   return m ? [m[1].trim(), m[2].replace(/^[([]\s*(.*?)\s*[)\]]$/, '$1').trim()] : [t, ''];
 }
@@ -488,9 +489,12 @@ const FACE = {
 };
 // (type is measured and drawn at a hundred times its size in cm: a canvas rounds small sizes)
 const BIG = 100;
+// (Arabic letters hold on to each other, and Hebrew is read from the right as well: set whole, never letter by letter)
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+const trackOf = (text, face) => (RTL.test(text) ? 0 : FACE[face].track);
 function width(x, text, face, size) {
   x.font = FACE[face].font(BIG);
-  return ((x.measureText(text).width / BIG) + FACE[face].track * (Array.from(text).length - 1)) * size;
+  return ((x.measureText(text).width / BIG) + trackOf(text, face) * (Array.from(text).length - 1)) * size;
 }
 /** Write at (px, py): the middle of the letters' height at py; align 0 left … 0.5 middle … 1 right. */
 function write(x, text, face, size, px, py, align = 0) {
@@ -505,7 +509,10 @@ function write(x, text, face, size, px, py, align = 0) {
   // letter by letter where it is spaced (with the kerning of each pair)
   let at = 0;
   const cs = Array.from(text);
-  if (F.track < 0.03) x.fillText(text, 0, 0);
+  if (RTL.test(text)) {
+    x.direction = 'rtl';
+    x.fillText(text, 0, 0);
+  } else if (F.track < 0.03) x.fillText(text, 0, 0);
   else
     cs.forEach((c, i) => {
       x.fillText(c, at, 0);
@@ -557,9 +564,9 @@ const foilOf = (look) => (luminance(look.cloth) < 0.3 ? look.accent : look.ink);
 
 /** What stamps a spine: how its styles are called by the ones who look after a book's details (ui.js). */
 export const SPINES = [
-  { key: 'serif', label: 'Lettering' },
-  { key: 'mono', label: 'Label' },
-  { key: 'sans', label: 'Compartments' },
+  { key: 'serif', label: tr('Lettering') },
+  { key: 'mono', label: tr('Label') },
+  { key: 'sans', label: tr('Compartments') },
 ];
 
 /**

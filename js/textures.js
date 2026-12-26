@@ -1,6 +1,7 @@
 // A book's colours, and the little that is painted here: a picture cover, a shut book's headband, the page that stands in
 // while the real one is drawn. (Lettering and ornament: stamping.js. Paper: papermaps.js. Cloth and leather: binding.js.)
 
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { hash01, rng, clamp } from './anim.js';
 import { defaultBinding } from './binding.js';
@@ -12,22 +13,22 @@ export const FONTS = {
 
 // Binding cloths, sampled from the kinds of colours seen on the reference shelf.
 export const CLOTH_NAMES = {
-  '#7c1d25': 'Morocco red',
-  '#b23a2e': 'Vermilion',
-  '#571f30': 'Burgundy',
-  '#4a3560': 'Aubergine',
-  '#1d2f52': 'Navy',
-  '#2d5a8a': 'Cobalt',
-  '#567a8c': 'Slate blue',
-  '#1f4a3d': 'Bottle green',
-  '#5f6b3a': 'Moss',
-  '#93a08c': 'Sage',
-  '#c79b3b': 'Ochre',
-  '#b68a5c': 'Tan',
-  '#6a4530': 'Chestnut',
-  '#d8cfbc': 'Linen',
-  '#8b8780': 'Grey',
-  '#29292c': 'Black',
+  '#7c1d25': tr('Morocco red'),
+  '#b23a2e': tr('Vermilion'),
+  '#571f30': tr('Burgundy'),
+  '#4a3560': tr('Aubergine'),
+  '#1d2f52': tr('Navy'),
+  '#2d5a8a': tr('Cobalt'),
+  '#567a8c': tr('Slate blue'),
+  '#1f4a3d': tr('Bottle green'),
+  '#5f6b3a': tr('Moss'),
+  '#93a08c': tr('Sage'),
+  '#c79b3b': tr('Ochre'),
+  '#b68a5c': tr('Tan'),
+  '#6a4530': tr('Chestnut'),
+  '#d8cfbc': tr('Linen'),
+  '#8b8780': tr('Grey'),
+  '#29292c': tr('Black|cloth'),
 };
 export const CLOTHS = Object.keys(CLOTH_NAMES);
 

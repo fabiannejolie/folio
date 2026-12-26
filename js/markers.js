@@ -3,22 +3,41 @@
 // edge so they don't hide one another; tapping one twice goes to its page.
 
 import * as THREE from 'three';
-import { makeSkin } from './binding.js';
+import { CELA, FORMAS, CORES, lugarNa } from './adesivos.js';
 import { fromOf, leavesOf, pageOf } from './leaves.js';
 import { Numbers } from './text.js';
 
-// a strip of coloured paper: how wide, how far it sticks out and is stuck down, how far a tap raises it (cm)
-export const FLAG = { W: 0.95, H: 1.5, STUCK: 0.5, LIFT: 0.55 };
-// one red, but no two strips of paper beside each other catch the light alike
-const TONES = ['#d3252e', '#bd1d27', '#e03a36'];
+export const K = 1.75; // o tamanho dos recortes no livro, contra o do desenho
+export const DENTRO = 0.36; // e quanto dele entra a mais pelo livro, na medida do desenho (o resto do pé já entrava)
+// how far a flag sticks out of the book, and how far a tap raises it (cm)
+export const FLAG = { H: (1.82 - DENTRO) * K, LIFT: 0.7 };
 const PHI = 0.6180339887;
+const TIRAS = new Set(['tira', 'fita', 'lapis']);
+
+/** A cor de um marcador que ninguém escolheu: sempre a mesma, e outra que a do vizinho. */
+const SORTIDAS = ['vermelho', 'amarelo', 'azul', 'rosa', 'verde', 'laranja', 'violeta', 'agua'];
+export const corDe = (n) => SORTIDAS[((n * 3) % 8 + 8) % 8];
 
 // ------------------------------------------------------------------ which flags a book has
 /** Where along the head edge (0 gutter … 1 fore-edge) a leaf's flag sits: spread out, the same every time. */
-const slot = (k, off) => 0.3 + 0.58 * ((((k + 1) * PHI + off) % 1 + 1) % 1);
+const slot = (k, off) => 0.22 + 0.62 * ((((k + 1) * PHI + off) % 1 + 1) % 1);
+
+/** Um lugar no alto das páginas s em que um marcador novo não tape os outros; se der no mesmo, o de sempre. */
+export function lugarLivre(meta, s) {
+  const outros = flagsOf(meta).filter((f) => f.spread !== s).map((f) => f.u);
+  const seu = slot(s, 0.5);
+  if (outros.every((u) => Math.abs(u - seu) > 0.25)) return seu;
+  let melhor = seu;
+  let longe = -1;
+  for (let u = 0.14; u < 0.88; u += 0.02) {
+    const d = Math.min(0.28, ...outros.map((v) => Math.abs(v - u))) - 0.02 * Math.abs(u - seu);
+    if (d > longe) [melhor, longe] = [u, d];
+  }
+  return Math.round(1000 * melhor) / 1000;
+}
 
 /** The flags of a book, one per bookmarked spread: [{ key, kind, k (leaf), page, label (the number printed
- *  there), name (if you gave it one), spread (to open), tone, front, u }]. */
+ *  there), name (if you gave it one), spread (to open), forma, cor, tone (os dois numa palavra), front, u }]. */
 export function flagsOf(meta) {
   const pages = meta.pages || 1;
   const from = fromOf(meta);
@@ -26,61 +45,73 @@ export function flagsOf(meta) {
   const out = [];
   const nums = new Numbers(meta);
   const names = meta.flagNames || {};
+  const looks = meta.flagLooks || {};
   for (const s of meta.bookmarks || []) {
     if (!(s >= 0 && s <= leaves)) continue;
-    const k = s < leaves ? s : leaves - 1;
+    const look = looks[s] || {};
+    // (na página da esquerda, se foi lá que o colaram: é o verso da folha anterior)
+    const front = s < leaves && !(look.e && s > 0);
+    const k = front ? s : s - 1;
     const page = pageOf(from, pages, s);
-    out.push({ key: 'b' + s, kind: 'bookmark', k, page, label: nums.name(page), name: names[s] || '', spread: s, tone: TONES[0], front: s < leaves, u: slot(k, 0.5) });
+    const forma = FORMAS[look.f] ? look.f : 'tira';
+    const cor = CORES[look.c] ? look.c : corDe(s);
+    out.push({ key: 'b' + s, kind: 'bookmark', k, page, label: nums.name(page), name: names[s] || '', spread: s, forma, cor, tone: `${forma}|${cor}|${front ? 1 : 0}`, front, u: look.u ?? slot(k, 0.5) });
   }
-  [...out].sort((a, b) => a.u - b.u).forEach((f, i) => (f.tone = TONES[i % TONES.length]));
   return out.sort((a, b) => a.k - b.k);
 }
 
 // ------------------------------------------------------------------ flag meshes
-/** The strip, in centimetres: flat where it is stuck, then curling a little toward whoever reads; its corners rounded. */
-const FLAG_GEO = (() => {
-  const { W, H, STUCK } = FLAG;
-  const R = 0.15;
-  const COLS = 4;
-  const ys = [-STUCK, 0, 0.3, 0.6, 0.9, 1.15];
-  for (let i = 0; i <= 5; i++) ys.push(H - R + R * Math.sin((i / 5) * (Math.PI / 2)));
-  const curl = (y) => 0.13 * Math.pow(Math.max(0, y) / H, 2.2);
-  const pos = [];
-  const nor = [];
-  const idx = [];
-  ys.forEach((y, j) => {
-    const over = Math.max(0, y - (H - R));
-    const half = W / 2 - R + Math.sqrt(Math.max(0, R * R - over * over));
-    const slope = (curl(y + 0.01) - curl(y - 0.01)) / 0.02;
-    const l = Math.hypot(1, slope);
-    for (let i = 0; i <= COLS; i++) {
-      const u = (i / COLS) * 2 - 1;
-      pos.push(u * half, y, curl(y) + 0.02 * u * u * Math.min(1, Math.max(0, y)));
-      nor.push(-0.05 * u, -slope / l, 1 / l);
-      if (i && j) {
-        const a = j * (COLS + 1) + i;
-        idx.push(a - COLS - 2, a - COLS - 1, a, a - COLS - 2, a, a - 1);
-      }
-    }
-  });
+/** A folhinha enrola um pouco para quem lê, do que está colado para a ponta. */
+const enrola = (x, y) => 0.13 * Math.pow(Math.max(0, y) / 1.75, 2.2) + 0.02 * x * x * Math.min(1, Math.max(0, y));
+const COLS = 6;
+const ROWS = 12;
+/**
+ * Um recorte: um retângulo de papel, com a forma no que a imagem tem de cheio (adesivos.js). alt(x, y): a que altura está
+ * cada ponto; k: o tamanho; sorte: de que pedaço do papel foi cortado (0 … 1).
+ */
+export function recorteGeo(forma, cor, { k = K, alt = enrola, sorte = 0.5, dentro = DENTRO } = {}) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  const n = (COLS + 1) * (ROWS + 1);
+  const A = { position: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2), cm: new Float32Array(n * 2), sorte: new Float32Array(n).fill(sorte), cor: new Float32Array(n * 3), par: new Float32Array(n * 3) };
+  const L = lugarNa(forma);
+  const idx = [];
+  const E = 0.012; // (longe da beira do quadro, para não apanhar o desenho vizinho)
+  for (let j = 0, i = 0; j <= ROWS; j++)
+    for (let c = 0; c <= COLS; c++, i++) {
+      const a = E + (1 - 2 * E) * (c / COLS);
+      const b = E + (1 - 2 * E) * (j / ROWS);
+      const x = (a - 0.5) * CELA.W;
+      const y = b * CELA.W - CELA.baixo;
+      const z = alt(x, y);
+      const dx = (alt(x + 0.01, y) - alt(x - 0.01, y)) / 0.02;
+      const dy = (alt(x, y + 0.01) - alt(x, y - 0.01)) / 0.02;
+      const l = Math.hypot(dx, dy, 1);
+      A.position.set([x * k, (y - dentro) * k, z * k], i * 3);
+      A.normal.set([-dx / l, -dy / l, 1 / l], i * 3);
+      A.uv.set([L.u + a * L.k, L.v + b * L.k], i * 2);
+      A.cm.set([x, y], i * 2);
+      if (j && c) idx.push(i - COLS - 2, i - COLS - 1, i, i - COLS - 2, i, i - 1);
+    }
+  for (const [nome, v] of Object.entries(A)) g.setAttribute(nome, new THREE.BufferAttribute(v, v.length / n));
   g.setIndex(idx);
-  return g;
-})();
-const matCache = new Map();
-function flagMaterial(tone) {
-  if (!matCache.has(tone)) {
-    const m = makeSkin({ color: tone, rough: 0.6, byThePage: true });
-    m.side = THREE.DoubleSide;
-    matCache.set(tone, m);
-  }
-  return matCache.get(tone);
+  return pintar(g, cor);
 }
+const _cor = new THREE.Color();
+/** Põe um recorte noutra cor. */
+export function pintar(g, cor) {
+  for (const [nome, qual] of [['cor', 'hex'], ['par', 'par']]) {
+    const { array: a } = g.attributes[nome];
+    _cor.set(CORES[cor][qual]);
+    for (let i = 0; i < a.length; i += 3) _cor.toArray(a, i);
+    g.attributes[nome].needsUpdate = true;
+  }
+  return g;
+}
+const sorteDe = (f) => ((f.spread + 1) * 0.7548776662) % 1;
 
-export function makeFlagMesh(flag) {
-  const m = new THREE.Mesh(FLAG_GEO, flagMaterial(flag.tone));
+/** material: papelavulso.js, materialMarcador. */
+export function makeFlagMesh(flag, material) {
+  const m = new THREE.Mesh(recorteGeo(flag.forma, flag.cor, { sorte: sorteDe(flag) }), material);
   m.matrixAutoUpdate = false;
   m.renderOrder = 3;
   m.userData.flag = flag;
@@ -90,14 +121,15 @@ export function makeFlagMesh(flag) {
 
 /**
  * Place a flag: P on the page's head edge; T across the page (away from the gutter), U out of the head, N = T×U
- * (all unit vectors in the parent's frame); `side` +1 when it is stuck on the page N faces, −1 on the other.
+ * (all unit vectors in the parent's frame); `side` +1 when it is stuck on the page N faces, −1 on the other (and then its
+ * picture is the right way round from there).
  */
 export function flagMatrix(out, P, T, U, N, lift = 0, side = 1) {
   const off = 0.014 * side;
   out.set(
-    T.x, U.x, N.x * side, P.x + U.x * lift + N.x * off,
-    T.y, U.y, N.y * side, P.y + U.y * lift + N.y * off,
-    T.z, U.z, N.z * side, P.z + U.z * lift + N.z * off,
+    T.x * side, U.x, N.x * side, P.x + U.x * lift + N.x * off,
+    T.y * side, U.y, N.y * side, P.y + U.y * lift + N.y * off,
+    T.z * side, U.z, N.z * side, P.z + U.z * lift + N.z * off,
     0, 0, 0, 1,
   );
   return out;
@@ -108,13 +140,14 @@ const _c = new THREE.Vector3();
  * The part of a flag that sticks out, on screen: { l, r, t, b, z } (z: depth, for the front-most). `above`: how
  * far above the page's edge it starts counting (a shut book's boards stand a little higher than its pages).
  */
-export function flagScreenBox(matrixWorld, camera, W, H, above = 0) {
+export function flagScreenBox(matrixWorld, camera, W, H, above = 0, flag = null) {
+  const w = !flag || TIRAS.has(flag.forma) ? 0.55 * K : K;
   let l = Infinity;
   let r = -Infinity;
   let t = Infinity;
   let b = -Infinity;
   let z = 0;
-  for (const [x, y] of [[-FLAG.W / 2, above], [FLAG.W / 2, above], [-FLAG.W / 2, FLAG.H], [FLAG.W / 2, FLAG.H]]) {
+  for (const [x, y] of [[-w, above], [w, above], [-w, FLAG.H], [w, FLAG.H]]) {
     _c.set(x, y, 0).applyMatrix4(matrixWorld).project(camera);
     const sx = (_c.x * 0.5 + 0.5) * W;
     const sy = (-_c.y * 0.5 + 0.5) * H;
@@ -156,47 +189,31 @@ export function closedLeafZ(d, k) {
   return (d.tp * (d.leaves - k - 0.5)) / d.leaves;
 }
 
+const FUNDO = 0.85; // cm: no livro fechado entram mais (o título fica logo acima)
 /**
  * The flags of a book standing shut, merged into one mesh (one draw call a book). `lifted`: the key of a flag
  * raised for a tap. Returns { mesh, items: [{ flag, matrix (book frame) }] }.
  */
-export function shelfFlagMesh(d, flags, lifted = null) {
+export function shelfFlagMesh(d, flags, lifted, material) {
   if (!flags.length) return null;
-  const pos = [];
-  const nor = [];
-  const col = [];
-  const idx = [];
-  const gp = FLAG_GEO.attributes.position;
-  const gn = FLAG_GEO.attributes.normal;
-  const gi = FLAG_GEO.index.array;
-  const nm = new THREE.Matrix3();
-  const v = new THREE.Vector3();
-  const color = new THREE.Color();
   const items = [];
-  for (const f of flags) {
+  const partes = flags.map((f) => {
     _P.set(f.u * d.Wp, d.Hp / 2, closedLeafZ(d, f.k));
-    const lift = f.key === lifted ? FLAG.LIFT : 0;
-    const m = flagMatrix(new THREE.Matrix4(), _P, AX.T, AX.U, AX.N, lift, f.front ? 1 : -1);
-    items.push({ flag: f, matrix: m });
-    nm.getNormalMatrix(m);
-    color.set(f.tone);
-    const base = pos.length / 3;
-    for (let i = 0; i < gp.count; i++) {
-      v.fromBufferAttribute(gp, i).applyMatrix4(m);
-      pos.push(v.x, v.y, v.z);
-      v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize();
-      nor.push(v.x, v.y, v.z);
-      col.push(color.r, color.g, color.b);
-    }
-    for (const i of gi) idx.push(base + i);
-  }
+    const matrix = flagMatrix(new THREE.Matrix4(), _P, AX.T, AX.U, AX.N, f.key === lifted ? 0.1 : -FUNDO, f.front ? 1 : -1);
+    items.push({ flag: f, matrix });
+    return recorteGeo(f.forma, f.cor, { sorte: sorteDe(f) }).applyMatrix4(matrix);
+  });
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  const mesh = new THREE.Mesh(g, SHELF_FLAG_MAT);
+  for (const nome of Object.keys(partes[0].attributes)) {
+    const { itemSize, array } = partes[0].attributes[nome];
+    const tudo = new Float32Array(array.length * partes.length);
+    partes.forEach((p, i) => tudo.set(p.attributes[nome].array, i * array.length));
+    g.setAttribute(nome, new THREE.BufferAttribute(tudo, itemSize));
+  }
+  const um = partes[0].index.array;
+  const n = partes[0].attributes.position.count;
+  g.setIndex(partes.flatMap((_, i) => Array.from(um, (v) => v + i * n)));
+  const mesh = new THREE.Mesh(g, material);
+  mesh.renderOrder = 3;
   return { mesh, items };
 }
-const SHELF_FLAG_MAT = makeSkin({ tinted: true, rough: 0.6 });
-SHELF_FLAG_MAT.side = THREE.DoubleSide;

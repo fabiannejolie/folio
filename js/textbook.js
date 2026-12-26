@@ -2,6 +2,7 @@
 // like any other. What it was made from is kept, so it can be set again in another way: your place, the bookmarks and what is
 // highlighted go with the words, and what you wrote by hand with the line it stands beside.
 
+import { tr } from './i18n.js';
 import { fromOf, leavesOf, pagesAt, spreadOf, startOf } from './leaves.js';
 import { openPdf, readOutline } from './pdfdoc.js';
 import * as store from './store.js';
@@ -208,9 +209,11 @@ export async function carry(from, to) {
   };
   const spread = meta.spread != null && meta.spread !== startOf(meta) ? Math.min(go(meta.spread), leavesOf(to.pages)) : null;
   const flagNames = {};
+  const flagLooks = {};
   const flags = (meta.bookmarks || []).map((s) => {
     const n = go(s);
     if ((meta.flagNames || {})[s]) flagNames[n] = meta.flagNames[s];
+    if ((meta.flagLooks || {})[s]) flagLooks[n] = meta.flagLooks[s];
     return n;
   });
   let marks = null;
@@ -222,7 +225,7 @@ export async function carry(from, to) {
       before.destroy();
     }
   }
-  return { spread, bookmarks: [...new Set(flags)].sort((a, b) => a - b), flagNames, at: kept, marks };
+  return { spread, bookmarks: [...new Set(flags)].sort((a, b) => a - b), flagNames, flagLooks, at: kept, marks };
 }
 
 /** A book's map, back from a JSON file: its rows of numbers come out of one as plain objects. */
@@ -241,7 +244,7 @@ export const setAlike = (a, b) => a.pages === b.pages && a.text.style === b.text
  */
 export async function resetBook(meta, choice, { ready = null, step = null } = {}) {
   const old = await store.getMade(meta.id);
-  if (!old || !old.src) throw new Error('What this book was made from is missing');
+  if (!old || !old.src) throw new Error(tr('What this book was made from is missing'));
   const made = await typeset({ key: meta.fingerprint, file: async () => ({ name: old.srcName, bytes: await old.src.arrayBuffer() }), choice }, step);
   let marks = null;
   if (ready) ({ meta, marks } = ready());
@@ -268,6 +271,7 @@ export async function resetBook(meta, choice, { ready = null, step = null } = {}
   meta.bookmarks = gone.bookmarks;
   if (Object.keys(gone.flagNames).length) meta.flagNames = gone.flagNames;
   else delete meta.flagNames;
+  meta.flagLooks = gone.flagLooks;
   for (const k of ['side', 'near', 'nums', 'own', 'from']) delete meta[k];
   meta.size = pdf.size;
   meta.text = { ...saidOf(made, choice, said), at: gone.at };

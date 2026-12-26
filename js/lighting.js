@@ -9,6 +9,7 @@
 // from one to the other), works out how much of the day is left in the room, hands all of it to everything that's
 // drawn (roomlight.js; booklight.js for the open book), and keeps the settings.
 
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from './anim.js';
 import { makeLight } from './lights.js';
@@ -20,12 +21,12 @@ import { lightUniforms } from './bookmats.js';
 // ------------------------------------------------------------------ the lights on offer
 // settings: [min, max, default]. Only the candle has a timer; the rest switch on and off.
 export const LIGHTS = {
-  candle: { label: 'Candle', warmth: [1700, 2100, 1900], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 1], side: 1, timer: true, off: 'Put it out', ended: 'The candle burned down', out: 'Candle out' },
-  oil: { label: 'Oil lamp', warmth: [1800, 2300, 2050], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 0.6], side: 1, on: 'Light the lamp', off: 'Turn down the wick' },
-  desk: { label: "Banker's lamp", warmth: [2400, 3200, 2700], brightness: [0.45, 1.3, 1], liveliness: null, side: 1, on: 'Switch on', off: 'Switch off' },
-  fire: { label: 'Fireside', warmth: [1700, 2300, 1950], brightness: [0.5, 1.4, 1], liveliness: [0, 1.5, 1], side: -1, on: 'Light the fire', off: 'Let it die' },
-  sun: { label: 'Sunny window', time: [7, 20, 16.5], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: 'Open the curtains', off: 'Draw the curtains' },
-  rain: { label: 'Rainy window', warmth: [5600, 7500, 6500], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: 'Open the curtains', off: 'Draw the curtains' },
+  candle: { label: tr('Candle'), warmth: [1700, 2100, 1900], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 1], side: 1, timer: true, off: tr('Put it out'), ended: tr('The candle burned down'), out: tr('Candle out') },
+  oil: { label: tr('Oil lamp'), warmth: [1800, 2300, 2050], brightness: [0.6, 1.4, 1], liveliness: [0, 1.5, 0.6], side: 1, on: tr('Light the lamp'), off: tr('Turn down the wick') },
+  desk: { label: tr("Banker's lamp"), warmth: [2400, 3200, 2700], brightness: [0.45, 1.3, 1], liveliness: null, side: 1, on: tr('Switch on'), off: tr('Switch off') },
+  fire: { label: tr('Fireside'), warmth: [1700, 2300, 1950], brightness: [0.5, 1.4, 1], liveliness: [0, 1.5, 1], side: -1, on: tr('Light the fire'), off: tr('Let it die') },
+  sun: { label: tr('Sunny window'), time: [7, 20, 16.5], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: tr('Open the curtains'), off: tr('Draw the curtains') },
+  rain: { label: tr('Rainy window'), warmth: [5600, 7500, 6500], brightness: [0.5, 1.3, 1], liveliness: [0, 1.5, 0.8], side: -1, on: tr('Open the curtains'), off: tr('Draw the curtains') },
 };
 
 const LS_KEY = 'folio.light.v1';

@@ -167,6 +167,7 @@ body[data-mode='reading'] .cap,
 .pop,
 #panel,
 #flag-tip,
+#outra,
 #toast,
 #empty button {
   background: var(--panel);
@@ -1258,12 +1259,11 @@ input[type='range']::-moz-range-thumb {
   gap: 10px;
   padding: 0 10px;
 }
-.notes .flag i {
+.notes .flag img {
   flex: none;
-  width: 10px;
-  height: 24px;
-  border-radius: 2px 2px 0 0;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.1), transparent 30%), var(--flag);
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.22));
 }
 .notes .flag input {
   flex: 1;
@@ -1299,12 +1299,17 @@ input[type='range']::-moz-range-thumb {
   color: var(--text2);
   margin-left: 6px;
 }
-/* a bookmark is a strip of red paper, here too */
+/* a bookmark: the piece of paper it is, and where */
 .chips .strip {
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.1), transparent 18%, rgba(255, 255, 255, 0.12) 60%, transparent), var(--flag);
-  color: #fff;
-  border-radius: 6px 6px 1px 1px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 7px;
+}
+.chips .strip img {
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.22));
 }
 
 /* every book: its spine, as thick and as tall as it is */
@@ -1696,6 +1701,32 @@ summary svg {
 }
 
 /* ------------------------------------------------------------------ small things */
+#outra {
+  position: fixed;
+  bottom: calc(var(--b, 0px) + 92px);
+  height: 46px;
+  border-radius: 23px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  z-index: 11;
+}
+#outra[data-lado='dir'] {
+  right: calc(var(--r, 0px) + 14px);
+  padding: 0 9px 0 16px;
+}
+#outra[data-lado='esq'] {
+  left: calc(var(--l, 0px) + 14px);
+  padding: 0 16px 0 9px;
+}
+#outra[hidden] {
+  display: none;
+}
+#outra svg {
+  width: 20px;
+  height: 20px;
+}
 #flag-tip {
   position: fixed;
   left: 0;
@@ -1881,5 +1912,912 @@ body[data-mode='reading'] #empty {
   *::after {
     transition-duration: 0.01s !important;
     animation-duration: 0.01s !important;
+  }
+}
+
+/* ------------------------------------------------------------------ a leitura em voz alta, notas, QR codes */
+#voz {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--b) + 82px);
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 25px;
+  height: 50px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+  transition: bottom 0.25s ease;
+}
+#voz[hidden] {
+  display: none;
+}
+body[data-chrome='hidden'] #voz {
+  bottom: calc(var(--b) + 14px);
+}
+body[data-chrome='hidden'] #voz .mais {
+  display: none;
+}
+#voz-play {
+  position: relative;
+}
+#voz-play[data-espera]::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  border: 2px solid var(--fill2);
+  border-top-color: var(--fg);
+  animation: gira 0.9s linear infinite;
+}
+@keyframes gira {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #voz-play[data-espera]::after {
+    animation-duration: 3s;
+  }
+}
+#voz-op {
+  padding: 0 8px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+#voz-volta {
+  height: 38px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+#voz-pop {
+  width: 320px;
+}
+#voz-pop h3 {
+  margin: 16px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+#voz-pop h3:first-child {
+  margin-top: 0;
+}
+.vels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.vels button {
+  height: 40px;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.vels [aria-checked='true'] {
+  background: var(--fill2);
+  font-weight: 600;
+}
+#nota {
+  width: 320px;
+  z-index: 34;
+}
+#nota-trecho,
+.escrita q {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-family: var(--serif);
+  color: var(--text2);
+}
+#nota-trecho::before,
+#nota-trecho::after,
+.escrita q::before,
+.escrita q::after {
+  content: none;
+}
+#nota textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.4;
+  resize: none;
+}
+#qr-pop {
+  width: 300px;
+  z-index: 34;
+}
+#qr-pop p {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+#qr-pop a {
+  text-decoration: none;
+}
+.rows .escrita .w {
+  white-space: normal;
+}
+@media (max-width: 480px) {
+  #picked {
+    max-width: calc(100vw - 12px);
+  }
+  #picked .ib {
+    min-width: 41px;
+  }
+}
+
+/* ------------------------------------------------------------------ o mapa, o dicionário, a conversa */
+.mapa p {
+  margin: 0 0 8px;
+}
+.mapa h3 {
+
+  margin: 22px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fita {
+  position: relative;
+  height: 30px;
+  margin: 16px 0 6px;
+}
+.fita button {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  min-width: 3px;
+  padding: 0;
+  border-radius: 3px;
+  background: var(--fg);
+  opacity: 0.5;
+  box-shadow: inset -1.5px 0 var(--panel);
+  transition: opacity 0.18s ease;
+}
+.fita button:hover {
+  opacity: 0.85;
+}
+.fita button.fora {
+  opacity: 0.12;
+}
+.fita i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--flag);
+  pointer-events: none;
+}
+.chips .chip {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  background: var(--fill);
+}
+.chips .chip[aria-pressed='true'] {
+  background: var(--fg);
+  color: var(--panel);
+}
+.mapa .sobre {
+  margin-top: 12px;
+}
+.mapa summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.mapa summary::-webkit-details-marker {
+  display: none;
+}
+.mapa .w {
+  flex: 1;
+  min-width: 0;
+}
+.mapa .w b {
+  display: block;
+  font-weight: 600;
+}
+.mapa .w small {
+  display: block;
+  color: var(--text2);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.mapa summary .n {
+  height: 34px;
+  padding: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mapa ul {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.mapa li {
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+}
+.mapa li[hidden] {
+  display: none;
+}
+.mapa li.agora {
+  background: var(--fill);
+}
+.mapa .ir {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 10px;
+  padding: 9px 4px 9px 12px;
+  text-align: left;
+  border-radius: 14px;
+}
+.mapa .ir b {
+  font-weight: 500;
+}
+.mapa .ir .n {
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+.conversa {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.falas {
+  flex: 1;
+  line-height: 1.5;
+}
+.falas > q {
+  display: block;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--fill);
+  font-family: var(--serif);
+}
+.falas > q::before,
+.falas > q::after {
+  content: none;
+}
+.fala {
+  margin: 0 0 18px;
+}
+.fala p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.fala ul {
+  margin: 0 0 10px;
+  padding-left: 1.2em;
+}
+.fala.voce {
+  margin-left: 44px;
+  padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--fill2);
+}
+.fala.voce p {
+  margin: 0;
+}
+.fala .pag {
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: var(--fill2);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.ideias {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.dizer {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0 2px;
+  background: var(--panel);
+}
+.dizer .seg button {
+  font-size: 15px;
+}
+.dizer textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 0;
+  outline-offset: -2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.35;
+  resize: none;
+}
+.rows.conversas li {
+  display: flex;
+  align-items: center;
+}
+.rows.conversas .escrita {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------ o dicionário: os seus botões (o livro está na cena) */
+#dic-barra {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--b) + 14px);
+  transform: translateX(-50%);
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 26px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+#dic-barra[hidden],
+#dic-barra [hidden] {
+  display: none;
+}
+#dic-barra .n {
+  color: var(--text2);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#dic-barra .outro {
+  height: 36px;
+  margin: 0 4px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  #dic-barra [data-act='buscar'] {
+    display: none;
+  }
+}
+#dic-barra .lido {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#cartela-barra {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--b) + 14px);
+  transform: translateX(-50%);
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 4px 6px 4px 12px;
+  border-radius: 26px;
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+#cartela-barra[hidden] {
+  display: none;
+}
+#cartela-barra .tintas {
+  display: flex;
+  align-items: center;
+  margin-right: 4px;
+}
+#cartela-barra .tinta {
+  --d: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#cartela-barra .tinta i {
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+#cartela-barra .tinta[aria-checked='true'] i {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+#cartela-barra .ib:disabled {
+  opacity: 0.3;
+}
+#cartela-barra .lido {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 480px) {
+  #cartela-barra {
+    padding-left: 6px;
+  }
+  #cartela-barra .tinta {
+    --d: 17px;
+    width: 24px;
+  }
+}
+body[data-dic] #tray,
+body[data-dic] #tray-mini,
+body[data-cartela] #tray,
+body[data-cartela] #tray-mini {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------------ as coisas sobre a mesa (js/mesa.js, js/objetos.js) */
+/* Os botões não têm figura: em cada um está a coisa de verdade, desenhada na cena. Aqui só se diz onde fica cada uma. */
+body[data-mode='reading'] .cap,
+#tray,
+#tray-mini {
+  background: none;
+  box-shadow: none;
+}
+body[data-mode='reading'] #bar-name {
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  height: 34px;
+  line-height: 34px;
+  max-width: min(30vw, 420px);
+  padding: 0 22px;
+}
+#bar .ib > svg,
+#bar .ib > [data-i],
+#tray .ib > svg,
+#tray canvas,
+#tray-mini canvas,
+#rb-pages > *,
+#rb-back > *,
+#rb-zoom {
+  opacity: 0;
+}
+#bar {
+  padding: calc(var(--t) + 4px) calc(var(--r) + 16px) 0 calc(var(--l) + 16px);
+}
+#bar .cap {
+  gap: 2px;
+}
+#bar .ib {
+  position: relative;
+  min-width: 62px;
+  width: 62px;
+  height: 74px;
+  border-radius: 16px;
+  padding: 0;
+}
+body[data-mode='shelf'] #bar .ib {
+  min-width: 56px;
+  width: 56px;
+  height: 66px;
+}
+#light-time {
+  position: absolute;
+  bottom: -5px;
+  left: 0;
+  right: 0;
+  padding: 0;
+  text-align: center;
+  font: 400 14px var(--serif);
+  color: var(--text2);
+}
+#tray {
+  height: 96px;
+  bottom: var(--b);
+  gap: 14px;
+  padding: 0;
+}
+#tray .ib {
+  min-width: 62px;
+  width: 62px;
+  height: 84px;
+  border-radius: 16px;
+}
+#tray .tray-pages {
+  height: 46px;
+}
+#tray .tray-pages > * {
+  height: 46px;
+}
+#tray .tray-pages .ib {
+  min-width: 42px;
+  width: 42px;
+}
+#tray .tray-pages #rb-back {
+  width: auto;
+  min-width: 64px;
+  background: none;
+}
+.tray-tools {
+  height: 96px;
+  margin: 0;
+  clip-path: none;
+}
+.tray-tools button {
+  width: 54px;
+  height: 96px;
+}
+#tray-mini {
+  bottom: var(--b);
+}
+#bar .ib:active,
+#bar .ib[aria-expanded='true'],
+#bar .ib[aria-pressed='true'],
+#tray .ib:active,
+#tray .ib[aria-pressed='true'],
+#tray button:hover {
+  background: none !important;
+}
+@media (hover: hover) {
+  #bar .ib:hover:not(:disabled) {
+    background: none;
+  }
+}
+/* cada lado por si */
+body[data-mode='reading']:not([data-cima]) #bar,
+body[data-mode='reading']:not([data-baixo]) #tray {
+  opacity: 0;
+  pointer-events: none;
+}
+body[data-mode='reading']:not([data-cima]) #bar *,
+body[data-mode='reading']:not([data-baixo]) #tray * {
+  pointer-events: none;
+}
+body[data-mode='reading'] #bar,
+body[data-mode='reading'][data-chrome='hidden'] #bar {
+  transform: none;
+}
+#tray,
+body[data-mode='reading'][data-chrome='hidden'] #tray {
+  transform: translateX(-50%);
+}
+body[data-mode='reading'][data-baixo] #voz {
+  bottom: calc(var(--b) + 108px);
+}
+/* o nome da coisa, num papelinho */
+#mesa-nome {
+  position: fixed;
+  z-index: 13;
+  max-width: min(360px, 90vw);
+  padding: 3px 11px 4px;
+  border-radius: 3px;
+  background: #f3ead6;
+  color: #3a2c1c;
+  font: 400 15px/1.3 var(--serif);
+  box-shadow: 0 1px 2px rgb(30 18 6 / 0.35), 0 4px 12px rgb(30 18 6 / 0.22);
+  pointer-events: none;
+  animation: nome 0.16s ease both;
+}
+#mesa-nome[hidden] {
+  display: none;
+}
+@keyframes nome {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 900px) {
+  #bar .ib,
+  body[data-mode='shelf'] #bar .ib {
+    min-width: 0;
+    width: min(56px, calc((100vw - 20px) / 9));
+    height: 58px;
+  }
+  body[data-mode='shelf'] #bar .ib {
+    width: 46px;
+  }
+  body[data-mode='reading'] #bar-name {
+    display: none;
+  }
+  #bar {
+    padding: calc(var(--t) + 4px) calc(var(--r) + 6px) 0 calc(var(--l) + 6px);
+  }
+  #bar .cap {
+    gap: 0;
+  }
+  #tray {
+    gap: 4px;
+  }
+  #tray .ib {
+    min-width: 46px;
+    width: 46px;
+  }
+  .tray-tools button {
+    width: 46px;
+  }
+}
+@media (max-width: 640px) {
+  #tray,
+  body[data-mode='reading'][data-chrome='hidden'] #tray {
+    transform: none;
+    height: 84px;
+  }
+  #tray {
+    gap: 2px;
+    justify-content: space-between;
+  }
+  #tray .ib {
+    min-width: 36px;
+    width: 36px;
+  }
+  #tray .tray-pages #rb-back {
+    min-width: 50px;
+  }
+  #tray #rb-undo:disabled,
+  #tray #rb-redo:disabled,
+  #tray:has(#rb-undo:not(:disabled), #rb-redo:not([hidden], :disabled)) #rb-back {
+    display: none;
+  }
+  #tray #rb-pages {
+    min-width: 64px;
+  }
+  .tray-tools,
+  .tray-tools button {
+    height: 84px;
+  }
+  #tray .tray-tools button {
+    width: 34px !important;
+  }
+}
+
+/* ------------------------------------------------------------------ os menus são papéis sobre a mesa (papelui.js, figuras.js) */
+.pop,
+#panel,
+#finder,
+#toast,
+#outra,
+#voz,
+#dic-barra,
+#cartela-barra,
+#flag-tip {
+  --bg: #efe3c6;
+  --fg: #2d1f12;
+  --panel: #f1e6cb;
+  --raised: #fffaeb;
+  --fill: rgb(92 58 20 / 0.09);
+  --fill2: rgb(92 58 20 / 0.24);
+  --text2: #6d543a;
+  --folha: var(--folha-dia);
+  color: var(--fg);
+  color-scheme: light;
+  font-family: var(--serif);
+}
+body:is([data-night], [data-theme='dark'], [data-theme='color'])
+  :is(.pop, #panel, #finder, #toast, #outra, #voz, #dic-barra, #cartela-barra, #flag-tip) {
+  --bg: #cdb486;
+  --fg: #24170b;
+  --panel: #d3bb8c;
+  --raised: #ecdab2;
+  --fill: rgb(64 36 8 / 0.12);
+  --fill2: rgb(64 36 8 / 0.3);
+  --text2: #523a20;
+  --folha: var(--folha-noite);
+}
+body[data-papel] :is(.pop, #panel, #finder, #toast, #outra, #voz, #dic-barra, #cartela-barra, #flag-tip) {
+  background: none;
+  box-shadow: none;
+  border: 0 solid transparent;
+  border-image: var(--folha) var(--folha-corte) fill / 40px / 14px round;
+  border-radius: 8px;
+}
+:is(.pop, #panel, #voz, #dic-barra) :is(button, input, textarea, select) {
+  font-family: inherit;
+}
+/* o desenho da coisa */
+svg.fig {
+  width: 30px;
+  height: 30px;
+}
+.sl > svg.fig,
+.sl > .ib svg.fig {
+  width: 28px;
+  height: 28px;
+}
+.find svg.fig,
+.more svg.fig {
+  width: 27px;
+  height: 27px;
+}
+.none svg.fig {
+  width: 52px;
+  height: 52px;
+  opacity: 0.55;
+}
+/* um menu abre como uma folha dobrada */
+.pop.menu {
+  padding: 10px 12px;
+}
+.menu button {
+  min-height: 54px;
+  gap: 14px;
+  padding: 0 18px 0 8px;
+  border-radius: 6px;
+  font-size: 19px;
+}
+.menu button svg.fig {
+  width: 38px;
+  height: 38px;
+}
+#add-menu button + button {
+  box-shadow: 0 -1px 0 var(--fill2);
+}
+#arrange-pop {
+  padding: 12px;
+}
+#arrange-pop .menu button {
+  min-height: 42px;
+  gap: 10px;
+  font-size: 17px;
+}
+#arrange-pop .menu button svg.fig {
+  width: 29px;
+  height: 29px;
+  opacity: 1;
+}
+#arrange-pop .menu button {
+  padding: 0 6px;
+}
+#arrange-pop .menu h3 {
+  padding-left: 6px;
+  font-size: 18px;
+  font-style: italic;
+}
+#arrange-pop .v {
+  margin-left: auto;
+  padding-left: 6px;
+}
+#arrange-pop .v svg,
+#arrange-pop .menu button .v svg.fig {
+  width: 22px;
+  height: 22px;
+  color: #a3301f;
+  stroke-width: 2.4;
+}
+#arrange-pop .menu [aria-checked='false'] .v {
+  opacity: 0;
+}
+.pop:not(#picked, #nota, #qr-pop) {
+  transform-origin: 50% 0;
+  animation: abre 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.12);
+}
+#goto,
+#ink-pop,
+#voz-pop {
+  transform-origin: 50% 100% !important;
+  --dobra: 62deg;
+}
+@keyframes abre {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateY(var(--from, -8px)) rotateX(var(--dobra, -62deg));
+  }
+}
+:is(.pop, #panel, #voz) :is(.pic, .btn, .seg, .card, .more, summary, .find, .chips button, .vels button, .rows button, .rows label, #nota textarea, .goto-num input, .goto-own input) {
+  border-radius: 6px;
+}
+:is(.pop, #panel) .seg button {
+  border-radius: 4px;
+}
+:is(.pop, #panel) .chips .strip {
+  border-radius: 6px;
+}
+/* os títulos, com um fio por baixo */
+.panel-body h3,
+#voz-pop h3 {
+  font-size: 18px;
+  font-weight: 400;
+  font-style: italic;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--fill2);
+}
+.panel-head h2 {
+  font-weight: 400;
+  font-size: 23px;
+}
+/* contas de latão num fio, e chaves de latão */
+:is(.pop, #panel) input[type='range']::-webkit-slider-runnable-track {
+  height: 5px;
+  box-shadow: inset 0 1px 1.5px rgb(40 22 4 / 0.45);
+}
+:is(.pop, #panel) input[type='range']::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -9.5px;
+  background: radial-gradient(circle at 36% 30%, #fff3c8 0 7%, #e4bd68 28%, #b98534 62%, #7d5420);
+  box-shadow: 0 0 0 0.75px #5a3b14, 0 2px 4px rgb(30 16 2 / 0.45);
+}
+:is(.pop, #panel) input[type='range']::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle at 36% 30%, #fff3c8 0 7%, #e4bd68 28%, #b98534 62%, #7d5420);
+  box-shadow: 0 0 0 0.75px #5a3b14, 0 2px 4px rgb(30 16 2 / 0.45);
+}
+:is(.pop, #panel) .switch {
+  background: rgb(64 36 8 / 0.34);
+  box-shadow: inset 0 1px 3px rgb(30 16 2 / 0.5);
+}
+:is(.pop, #panel) .switch::after {
+  background: radial-gradient(circle at 36% 30%, #fff3c8 0 7%, #e4bd68 28%, #b98534 62%, #7d5420);
+  box-shadow: 0 0 0 0.75px #5a3b14, 0 1px 4px rgb(30 16 2 / 0.5);
+}
+:is(.pop, #panel) .switch[aria-checked='true'] {
+  background: #64783a;
+}
+@media (max-width: 640px) {
+  .menu button {
+    font-size: 18px;
+  }
+}
+/* (num celular em pé não cabe mais uma coisa na barra) */
+@media (max-width: 640px) {
+  #cheia-btn {
+    display: none !important;
+  }
+}
+/* remover vários livros: a barra fica à vista enquanto a lista rola */
+#leva-fora {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 10px;
+  padding: 4px 0 12px;
+}
+#leva-fora[hidden] {
+  display: none;
+}
+#leva-fora .btn {
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1.5px var(--fill2), 0 2px 6px rgba(40, 24, 8, 0.18);
+}
+#leva-fora .btn.red {
+  flex: 1;
+  color: #fff;
+  background: #a3372a;
+  box-shadow: 0 2px 6px rgba(40, 24, 8, 0.3);
+}
+#leva-fora .btn.red:disabled {
+  opacity: 0.45;
+}
+#leva-fora svg {
+  width: 24px;
+  height: 24px;
+}
+.selecting {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* (a narrow screen has no room for one more thing on the table; the AI still comes from the words picked) */
+@media (max-width: 640px) {
+  #rb-ia {
+    display: none;
   }
 }

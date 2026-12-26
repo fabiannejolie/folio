@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // What only the Android app does (window.Capacitor is there only inside it); in a browser nothing here is used.
 
 export const isApp = () => !!globalThis.window?.Capacitor?.isNativePlatform();
@@ -44,9 +45,9 @@ export async function shareFile(file, title) {
 
 /** Where should a finished file go: into a folder you choose, or to another app? False: it went nowhere. */
 export async function handOver(app, file, title) {
-  const choice = await app.ui.offer(file.name, ['Save to tablet', 'Share']);
+  const choice = await app.ui.offer(file.name, [tr('Save to tablet'), tr('Share')]);
   if (!choice) return false;
-  if (choice === 'Share') return shareFile(file, title);
+  if (choice === tr('Share')) return shareFile(file, title);
   const { path } = await toCache(file);
   const { saved } = await plugin('Incoming').save({ path, name: path.slice(4), type: file.type || 'application/octet-stream' });
   return saved;
@@ -84,7 +85,7 @@ export function receive(app) {
 export async function pickTree(app) {
   const { files, cancelled } = await plugin('Incoming').pickFolder();
   if (cancelled) return;
-  if (files.length) app.ui.toast('Reading the folder…', 60000);
+  if (files.length) app.ui.toast(tr('Reading the folder…'), 60000);
   const got = await toFiles(files);
   const paths = new Map(got.map((x) => [x.file, x.rel]));
   app.addFolder([...paths.keys()], (f) => paths.get(f));

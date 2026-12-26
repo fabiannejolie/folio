@@ -12,6 +12,7 @@
 // resolvePaper() turns that into what the renderer needs: shader values for the leaves, the colours of the page
 // block and its edges, the thickness of a leaf, and how a leaf of it moves when it turns.
 
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 
 // The paper Folio has always had: these are its exact values, and Book wove's defaults reproduce them.
@@ -29,13 +30,13 @@ const RELIEF = 0.533;
  * the Sheen slider; lignin: how fast it tones with age.
  */
 export const PAPER_TYPES = {
-  wove: { label: 'Book wove', note: 'Uncoated book paper, cream, with fine fibre streaks along the grain: the paper Folio has always had.', gsm: 100, range: [70, 130], bulk: 1.64, opacity: 0.95, E: 1, m: 1, tint: '#e9e8e4', shade: 0.5, surface: 0.7233, tooth: 0.3, cockle: 0.04, roughness: 0.86, sheen: 0.1446, ink: [0.013, 0.5, 0.004, 0.021, 0.14, 0.6, 0.2], lignin: 0.45 },
-  bright: { label: 'Bright', note: 'Calendered offset paper of short hardwood fibres and filler: bright, smooth and even.', gsm: 90, range: [70, 120], bulk: 1.2, opacity: 0.96, E: 1.1, m: 1.125, tint: '#eff2f6', shade: 0.12, surface: 0.5876, tooth: 0.152, cockle: 0.035, roughness: 0.84, sheen: 0.1687, ink: [0.012, 0.5, 0.0025, 0.022, 0.06, 0.45, 0.35], lignin: 0.3 },
-  antique: { label: 'Antique', note: 'Uncalendered and high-bulk, with longer fibres and a felt’s hills and valleys: toothy and natural, a thick book light in the hand.', gsm: 70, range: [50, 100], bulk: 2.23, opacity: 0.92, E: 0.8, m: 0.75, tint: '#ede4d3', shade: 0.7, surface: 0.7975, tooth: 0.435, cockle: 0.045, roughness: 0.89, sheen: 0.1084, ink: [0.018, 0.65, 0.006, 0.032, 0.35, 0.9, 0.12], lignin: 0.55 },
-  laid: { label: 'Laid', note: 'Mould-made cotton rag: long fibres lying every which way, cloudy formation, laid and chain lines (clearest in light through a lifted page) and a deckled fore-edge.', gsm: 90, range: [70, 120], bulk: 1.5, opacity: 0.955, E: 1.2, m: 1.125, tint: '#f1e7d3', shade: 0.75, surface: 0.7852, tooth: 0.409, cockle: 0.05, roughness: 0.88, sheen: 0.1205, ink: [0.016, 0.65, 0.0055, 0.03, 0.3, 0.8, 0.12], lignin: 0.15, laid: 1, deckle: 1 },
-  bible: { label: 'Bible', note: 'Very thin, filled and calendered: fine, smooth and supple, with a little sheen; the other side shows through more. Gilt edges.', gsm: 36, range: [28, 50], bulk: 1.15, opacity: 0.88, E: 1, m: 0.45, tint: '#eff0f2', shade: 0.2, surface: 0.5966, tooth: 0.159, cockle: 0.06, roughness: 0.79, sheen: 0.2289, ink: [0.011, 0.5, 0.0025, 0.024, 0.08, 0.5, 0.3], lignin: 0.3, edge: 'gilt' },
-  news: { label: 'Newsprint', note: 'Groundwood and recycled pulp: short fibre fragments and fines, dark shives and ink flecks, cloudy and grey; it browns fastest of all.', gsm: 45, range: [40, 60], bulk: 1.8, opacity: 0.94, E: 0.7, m: 0.5625, tint: '#d8d7d3', shade: 0.55, surface: 0.7405, tooth: 0.327, cockle: 0.06, roughness: 0.88, sheen: 0.1205, ink: [0.018, 0.7, 0.007, 0.06, 0.28, 0.9, 0.08], lignin: 1 },
-  coated: { label: 'Coated', note: 'A pigment coating hides the fibres: bright and smooth, a coating’s fine peel, silk sheen (Sheen goes from matte to gloss).', gsm: 115, range: [90, 170], bulk: 0.85, opacity: 0.975, E: 1.6, m: 1.4375, tint: '#f0f2f5', shade: 0.1, surface: 0.4357, tooth: 0.071, cockle: 0.025, roughness: 0.57, sheen: 0.494, ink: [0.008, 0.35, 0.001, 0.012, 0, 0.2, 0.8], lignin: 0.25, glossMottle: 0.6 },
+  wove: { label: tr('Book wove'), note: 'Uncoated book paper, cream, with fine fibre streaks along the grain: the paper Folio has always had.', gsm: 100, range: [70, 130], bulk: 1.64, opacity: 0.95, E: 1, m: 1, tint: '#e9e8e4', shade: 0.5, surface: 0.7233, tooth: 0.3, cockle: 0.04, roughness: 0.86, sheen: 0.1446, ink: [0.013, 0.5, 0.004, 0.021, 0.14, 0.6, 0.2], lignin: 0.45 },
+  bright: { label: tr('Bright'), note: 'Calendered offset paper of short hardwood fibres and filler: bright, smooth and even.', gsm: 90, range: [70, 120], bulk: 1.2, opacity: 0.96, E: 1.1, m: 1.125, tint: '#eff2f6', shade: 0.12, surface: 0.5876, tooth: 0.152, cockle: 0.035, roughness: 0.84, sheen: 0.1687, ink: [0.012, 0.5, 0.0025, 0.022, 0.06, 0.45, 0.35], lignin: 0.3 },
+  antique: { label: tr('Antique|paper'), note: 'Uncalendered and high-bulk, with longer fibres and a felt’s hills and valleys: toothy and natural, a thick book light in the hand.', gsm: 70, range: [50, 100], bulk: 2.23, opacity: 0.92, E: 0.8, m: 0.75, tint: '#ede4d3', shade: 0.7, surface: 0.7975, tooth: 0.435, cockle: 0.045, roughness: 0.89, sheen: 0.1084, ink: [0.018, 0.65, 0.006, 0.032, 0.35, 0.9, 0.12], lignin: 0.55 },
+  laid: { label: tr('Laid'), note: 'Mould-made cotton rag: long fibres lying every which way, cloudy formation, laid and chain lines (clearest in light through a lifted page) and a deckled fore-edge.', gsm: 90, range: [70, 120], bulk: 1.5, opacity: 0.955, E: 1.2, m: 1.125, tint: '#f1e7d3', shade: 0.75, surface: 0.7852, tooth: 0.409, cockle: 0.05, roughness: 0.88, sheen: 0.1205, ink: [0.016, 0.65, 0.0055, 0.03, 0.3, 0.8, 0.12], lignin: 0.15, laid: 1, deckle: 1 },
+  bible: { label: tr('Bible'), note: 'Very thin, filled and calendered: fine, smooth and supple, with a little sheen; the other side shows through more. Gilt edges.', gsm: 36, range: [28, 50], bulk: 1.15, opacity: 0.88, E: 1, m: 0.45, tint: '#eff0f2', shade: 0.2, surface: 0.5966, tooth: 0.159, cockle: 0.06, roughness: 0.79, sheen: 0.2289, ink: [0.011, 0.5, 0.0025, 0.024, 0.08, 0.5, 0.3], lignin: 0.3, edge: 'gilt' },
+  news: { label: tr('Newsprint'), note: 'Groundwood and recycled pulp: short fibre fragments and fines, dark shives and ink flecks, cloudy and grey; it browns fastest of all.', gsm: 45, range: [40, 60], bulk: 1.8, opacity: 0.94, E: 0.7, m: 0.5625, tint: '#d8d7d3', shade: 0.55, surface: 0.7405, tooth: 0.327, cockle: 0.06, roughness: 0.88, sheen: 0.1205, ink: [0.018, 0.7, 0.007, 0.06, 0.28, 0.9, 0.08], lignin: 1 },
+  coated: { label: tr('Coated'), note: 'A pigment coating hides the fibres: bright and smooth, a coating’s fine peel, silk sheen (Sheen goes from matte to gloss).', gsm: 115, range: [90, 170], bulk: 0.85, opacity: 0.975, E: 1.6, m: 1.4375, tint: '#f0f2f5', shade: 0.1, surface: 0.4357, tooth: 0.071, cockle: 0.025, roughness: 0.57, sheen: 0.494, ink: [0.008, 0.35, 0.001, 0.012, 0, 0.2, 0.8], lignin: 0.25, glossMottle: 0.6 },
 };
 
 /**
@@ -45,11 +46,11 @@ export const PAPER_TYPES = {
  * metal: it is dark, and what is on it is gold; bare: nothing shows through from the back.
  */
 const SKINS = {
-  papyrus: { label: 'Papyrus', gsm: 170, range: [120, 220], bulk: 1.5, opacity: 0.95, E: 0.7, m: 1.7, cockle: 0.1, roughness: 0.9, ink: [0.016, 0.5, 0.006, 0.03, 0.3, 0.8, 0.12], lignin: 0.8, turned: 1 },
-  parchment: { label: 'Parchment', gsm: 200, range: [120, 300], bulk: 0.95, opacity: 0.955, E: 1.3, m: 2, cockle: 0.16, roughness: 0.74, ink: [0.02, 0.6, 0.003, 0.03, 0.1, 0.7, 0.25], lignin: 0.2, flesh: 0.6 },
-  bamboo: { label: 'Bamboo paper', gsm: 38, range: [25, 60], bulk: 1.95, opacity: 0.86, E: 0.7, m: 0.45, cockle: 0.05, roughness: 0.9, ink: [0.014, 0.55, 0.007, 0.025, 0.2, 0.8, 0.1], lignin: 0.5 },
-  letter: { label: 'Letter paper', gsm: 85, range: [60, 120], bulk: 1.45, opacity: 0.95, E: 1.2, m: 1.05, cockle: 0.05, roughness: 0.82, ink: [0.013, 0.55, 0.005, 0.03, 0.2, 0.75, 0.15], lignin: 0.15 },
-  indigo: { label: 'Indigo paper', gsm: 90, range: [60, 140], bulk: 1.5, opacity: 0.998, E: 1.1, m: 1.1, cockle: 0.03, roughness: 0.6, ink: [0.008, 0.2, 0.002, 0.01, 0.2, 0.5, 0.2], lignin: 0.1, metal: 1, bare: 1 },
+  papyrus: { label: tr('Papyrus'), gsm: 170, range: [120, 220], bulk: 1.5, opacity: 0.95, E: 0.7, m: 1.7, cockle: 0.1, roughness: 0.9, ink: [0.016, 0.5, 0.006, 0.03, 0.3, 0.8, 0.12], lignin: 0.8, turned: 1 },
+  parchment: { label: tr('Parchment'), gsm: 200, range: [120, 300], bulk: 0.95, opacity: 0.955, E: 1.3, m: 2, cockle: 0.16, roughness: 0.74, ink: [0.02, 0.6, 0.003, 0.03, 0.1, 0.7, 0.25], lignin: 0.2, flesh: 0.6 },
+  bamboo: { label: tr('Bamboo paper'), gsm: 38, range: [25, 60], bulk: 1.95, opacity: 0.86, E: 0.7, m: 0.45, cockle: 0.05, roughness: 0.9, ink: [0.014, 0.55, 0.007, 0.025, 0.2, 0.8, 0.1], lignin: 0.5 },
+  letter: { label: tr('Letter paper'), gsm: 85, range: [60, 120], bulk: 1.45, opacity: 0.95, E: 1.2, m: 1.05, cockle: 0.05, roughness: 0.82, ink: [0.013, 0.55, 0.005, 0.03, 0.2, 0.75, 0.15], lignin: 0.15 },
+  indigo: { label: tr('Indigo paper'), gsm: 90, range: [60, 140], bulk: 1.5, opacity: 0.998, E: 1.1, m: 1.1, cockle: 0.03, roughness: 0.6, ink: [0.008, 0.2, 0.002, 0.01, 0.2, 0.5, 0.2], lignin: 0.1, metal: 1, bare: 1 },
 };
 for (const k in SKINS) Object.assign(SKINS[k], { skin: true, shade: 0.5, surface: 0.7, sheen: 0.15, tooth: 0.4, tint: '#c8b58f' });
 
@@ -188,6 +189,34 @@ export const saveStrongThrough = (on) => saveSwitch(STRONG_KEY, on);
 // with it the book, stays as thick as it was. (Settings saved since say v: 2.)
 const WAS = { wove: 2.05, antique: 2.6 };
 
+// Um livro novo não chega perfeito: cada ajuste do seu papel nasce sorteado no primeiro quinto do controle; só o peso é
+// o de sempre. Fica em `meta.estreia`, à parte de `meta.paper` (o que se escolheu para ele, que vale mais).
+const SORTEADOS = ['surface', 'sheen', 'shade', 'age', 'wear', 'rasgos', 'queimado'];
+export const PESO_DE_ESTREIA = 100; // g/m²
+/** Sorteado uma vez só: a semente é o próprio livro, e por isso o mesmo livro chega sempre no mesmo estado. */
+export function estreiaDoLivro(semente) {
+  let h = 2166136261;
+  for (const c of String(semente)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const acaso = () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const e = { v: 2, gsm: PESO_DE_ESTREIA };
+  for (const k of SORTEADOS) e[k] = Math.round(acaso() * 20) / 100;
+  return e;
+}
+/** O papel de um livro: o seu; ou o do seu estilo (papiro, pergaminho…) ou o da biblioteca, com o que lhe coube na estreia. */
+export function papelDe(meta, biblioteca) {
+  if (meta.paper) return meta.paper;
+  const folha = meta.text && meta.text.sheet;
+  const e = meta.estreia;
+  if (!e) return folha || biblioteca;
+  // (um papiro continua papiro: só ganha a idade e o uso)
+  return folha ? { ...folha, age: e.age, wear: e.wear, rasgos: e.rasgos, queimado: e.queimado } : { ...e, type: biblioteca.type };
+}
+
 /** A paper's settings with every value filled in from its type. */
 export function fullSettings(p) {
   const T = PAPER_TYPES[p && p.type] || PAPER_TYPES.wove;
@@ -203,6 +232,8 @@ export function fullSettings(p) {
     shade: clamp(num(p && p.shade, T.shade), 0, 1),
     age: clamp(num(p && p.age, 0), 0, 1),
     wear: clamp(num(p && p.wear, 0), 0, 1),
+    rasgos: clamp(num(p && p.rasgos, 0), 0, 1), // o que falta das folhas (years.js, `perda`)
+    queimado: clamp(num(p && p.queimado, 0), 0, 1),
   };
 }
 
@@ -224,7 +255,7 @@ function anchored(v, preset, lo, mid, hi, log = false) {
  * reading (0…1), when that option is on. `type`: it was printed from type (fromType). `strong`: the other side's
  * print shows more than it would, when that option is on.
  */
-export function resolvePaper(p, { scanTone = null, lived = 0, type = false, strong = false } = {}) {
+export function resolvePaper(p, { scanTone = null, lived = 0, type = false, strong = false, margens = [0.8, 0.8, 0.8] } = {}) {
   const s = fullSettings(p);
   const T = PAPER_TYPES[s.type];
   const isBase = s.type === 'wove' && s.gsm === T.gsm && s.surface === T.surface && s.sheen === T.sheen && s.shade === T.shade;
@@ -305,6 +336,7 @@ export function resolvePaper(p, { scanTone = null, lived = 0, type = false, stro
     ageTone: tone, // how far it has browned (years.js)
     foxK: Math.pow(s.age, 1.2 + 0.6 * (1 - T.lignin)) * old, // spots: damp and impurities, sooner in cheap pulp
     wear,
+    dano: [s.rasgos, s.queimado, ...margens] /* rasgos, queimado, e até onde: na frente, no alto, no pé (cm) */,
     worn: Math.pow(wear, 0.45), // its binding (which shows it sooner than the leaves)
     skin: T.skin ? [1, T.turned || 0, T.flesh || 0, T.metal || 0] : null,
     skinMean: T.tint,

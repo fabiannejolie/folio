@@ -13,39 +13,41 @@
 // (names and order in localStorage; each book carries its shelf's id and name, so a book always finds its
 // shelf again).
 
+import { tr } from './i18n.js';
+import { anotar } from './acervo.js';
 import { readTo } from './leaves.js';
 import { hexToRgb } from './textures.js';
 
 export const GROUPS = [
-  { key: 'none', label: 'None', title: 'FULL LIBRARY' },
-  { key: 'author', label: 'Author', title: 'BY AUTHOR' },
-  { key: 'letter', label: 'Letter', title: 'A–Z' },
-  { key: 'status', label: 'Status', title: 'BY STATUS' },
-  { key: 'shelves', label: 'My shelves', title: 'MY SHELVES' },
+  { key: 'none', label: tr('None'), title: tr('FULL LIBRARY') },
+  { key: 'author', label: tr('Author'), title: tr('BY AUTHOR') },
+  { key: 'letter', label: tr('Letter'), title: 'A–Z' },
+  { key: 'status', label: tr('Status'), title: tr('BY STATUS') },
+  { key: 'shelves', label: tr('My shelves'), title: tr('MY SHELVES') },
 ];
 export const ORDERS = [
-  { key: 'added', label: 'Added', short: 'ADDED' },
-  { key: 'recent', label: 'Recently read', short: 'RECENT' },
-  { key: 'title', label: 'Title', short: 'TITLE' },
-  { key: 'author', label: 'Author', short: 'AUTHOR' },
-  { key: 'colour', label: 'Colour', short: 'COLOUR' },
-  { key: 'size', label: 'Size', short: 'SIZE' },
-  { key: 'progress', label: 'Progress', short: 'PROGRESS' },
-  { key: 'marked', label: 'Most marked', short: 'MARKED' },
-  { key: 'manual', label: 'My order', short: 'MY ORDER' },
+  { key: 'added', label: tr('Added'), short: tr('ADDED') },
+  { key: 'recent', label: tr('Recently read'), short: tr('RECENT') },
+  { key: 'title', label: tr('Title'), short: tr('TITLE') },
+  { key: 'author', label: tr('Author'), short: tr('AUTHOR') },
+  { key: 'colour', label: tr('Colour'), short: tr('COLOUR') },
+  { key: 'size', label: tr('Size'), short: tr('SIZE') },
+  { key: 'progress', label: tr('Progress'), short: tr('PROGRESS') },
+  { key: 'marked', label: tr('Most marked'), short: tr('MARKED') },
+  { key: 'manual', label: tr('My order'), short: tr('MY ORDER') },
 ];
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
-const ARTICLE = /^(the|a|an|der|die|das|ein|eine|le|la|les|l'|un|une|el|los|las|il|lo|gli|de|het)\s+/i;
+const ARTICLE = /^(the|a|o|as|os|um|uma|uns|umas|an|der|die|das|ein|eine|le|la|les|l'|un|une|el|los|las|il|lo|gli|de|het)\s+/i;
 export const titleKey = (t) => (t || '').replace(ARTICLE, '').replace(/^[^\p{L}\p{N}]+/u, '');
 
 // ------------------------------------------------------------------ authors
-const PARTICLE = new Set(['van', 'von', 'de', 'der', 'den', 'du', 'da', 'di', 'del', 'della', 'le', 'la', 'ten', 'ter', 'zu', 'af', 'bin', 'ibn']);
+const PARTICLE = new Set(['van', 'von', 'do', 'dos', 'das', 'de', 'der', 'den', 'du', 'da', 'di', 'del', 'della', 'le', 'la', 'ten', 'ter', 'zu', 'af', 'bin', 'ibn']);
 const SUFFIX = /^(jr|sr|ii|iii|iv|phd|md)\.?$/i;
 
 /** The first author of an author string ("A and B", "A; B", "A & B", "A, B and C"). */
 function firstAuthor(a) {
-  let s = (a || '').trim();
+  let s = (a || '').trim().split(/\s+e\s+(?=\p{Lu})/u)[0]; // ("Fulano e Sicrano")
   if (!s) return '';
   s = s.split(/\s*(?:;|&|\band\b|\bund\b|\bet\b|\by\b|\bwith\b)\s*/i)[0];
   // "Surname, Given" stays together; "A, B, C" (several people) keeps the first
@@ -79,7 +81,7 @@ export function status(m) {
   return 'reading';
 }
 const STATUS_ORDER = { reading: 0, unread: 1, finished: 2 };
-const STATUS_LABEL = { reading: 'Reading now', unread: 'Not started', finished: 'Finished' };
+const STATUS_LABEL = { reading: tr('Reading now'), unread: tr('Not started'), finished: tr('Finished') };
 
 /** Spine colour as a sort key: around the colour wheel, greys and near-blacks/whites last by lightness. */
 function hueKey(hex) {
@@ -143,10 +145,11 @@ export function loadShelves() {
     return [];
   }
 }
-export function saveShelves(list) {
+export function saveShelves(list, fromAfar = false) {
   try {
     localStorage.setItem(SHELVES_KEY, JSON.stringify(list));
     globalThis.dispatchEvent?.(new Event('folio:saved'));
+    if (!fromAfar) anotar('ajuste', 'estantes');
   } catch {
     /* not remembered */
   }
@@ -157,7 +160,7 @@ export function reconcileShelves(shelves, metas) {
   let changed = false;
   for (const m of metas)
     if (m.shelf && !known.has(m.shelf)) {
-      shelves.push({ id: m.shelf, name: m.shelfName || 'Shelf' });
+      shelves.push({ id: m.shelf, name: m.shelfName || tr('Shelf') });
       known.add(m.shelf);
       changed = true;
     }
@@ -177,7 +180,7 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
   if (group === 'shelves') {
     const rows = shelves.map((s) => shelfRow(s, metas.filter((m) => m.shelf === s.id), sort));
     const loose = metas.filter((m) => !m.shelf || !shelves.some((s) => s.id === m.shelf));
-    if (loose.length || !rows.length) rows.push({ key: 'shelf:none', shelfId: null, label: shelves.length ? 'Not on a shelf' : 'All books', metas: sort(loose) });
+    if (loose.length || !rows.length) rows.push({ key: 'shelf:none', shelfId: null, label: shelves.length ? tr('Not on a shelf') : tr('All books'), metas: sort(loose) });
     return { mode: 'case', rows };
   }
   if (group === 'none') return { mode: 'row', rows: [{ key: 'all', label: '', metas: sort(metas), sections: null }] };
@@ -211,7 +214,7 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
     }
     for (const { n, metas: ms } of byAuthor.values()) {
       if (!n) {
-        for (const m of ms) add('?', 'No author', '￿', m);
+        for (const m of ms) add('?', tr('No author'), '￿', m);
         continue;
       }
       const L = n.surname.charAt(0).toUpperCase().normalize('NFD').charAt(0);

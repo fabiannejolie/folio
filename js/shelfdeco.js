@@ -1,16 +1,17 @@
 // The furniture of the shelf: the plank the books stand on (painted, oak or glass, or none), and the labels — little brass label holders on the plank's edge that name a section
 // (like the strips on a library's shelves) or a whole shelf of the bookcase.
 
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { FONTS } from './textures.js';
 import { makeSkin } from './binding.js';
 import { pictureFrom } from './bookmats.js';
 
 export const PLANK_STYLES = [
-  { key: 'none', label: 'None' },
-  { key: 'painted', label: 'Painted' },
-  { key: 'oak', label: 'Oak' },
-  { key: 'glass', label: 'Glass' },
+  { key: 'none', label: tr('None|board') },
+  { key: 'painted', label: tr('Painted') },
+  { key: 'oak', label: tr('Oak') },
+  { key: 'glass', label: tr('Glass') },
 ];
 export const PLANK_T = 1.3; // thickness (world units)
 
@@ -25,7 +26,7 @@ function canvas(w, h) {
 const OAK_LONG = 44; // the oak repeats along the board after so much, and is this deep (tools/textures/oak.py)
 const EDGE = 64 / 576; // the share of its picture that shows the front edge
 let oak = null;
-function oakPicture(arrived) {
+export function oakPicture(arrived) {
   if (oak) return oak;
   oak = pictureFrom('assets/oak.webp', '#af865b', arrived);
   oak.colorSpace = THREE.SRGBColorSpace;
@@ -122,12 +123,12 @@ export function labelText(name) {
   return last.replace(/^\d+[\s._-]+/, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || last;
 }
 
-const FRAME = 0.075; // how wide the holder's rim is, of the label's height
+export const FRAME = 0.075; // how wide the holder's rim is, of the label's height
 const TAB = 0.42; // … and the ends it is nailed on by
 let brass = null;
 
 /** The holder: a thin plate with an end to either side, a rounded rim round the card, and two nails. */
-function holderGeometry(w, h) {
+export function holderGeometry(w, h) {
   const pos = [];
   const nor = [];
   const idx = [];
@@ -207,7 +208,7 @@ export function makeLabel(text, h, { strong = false } = {}) {
   const probe = canvas(8, 8).getContext('2d');
   const fs = Math.round(H * (strong ? 0.74 : 0.7));
   const font = `400 ${fs}px ${FONTS.caps}`;
-  const spacing = fs * 0.06;
+  const spacing = /[\u0590-\u08ff]/.test(t) ? 0 : fs * 0.06; // (Arabic letters are joined)
   probe.font = font;
   const tw = probe.measureText(t).width + spacing * t.length;
   const rim = H * FRAME;

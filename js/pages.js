@@ -144,6 +144,7 @@ export class Pages {
     if (!rec) this.pages.set(n, (rec = { tex: null, h: 0, pending: 0 }));
     this.samplePage(canvas, n);
     this.keepThumb(n, canvas);
+    this.acharQRs(n, canvas);
     if (rec.pending === height) rec.pending = 0;
     if (rec.tex && rec.h >= height) {
       canvas.width = canvas.height = 1; // (zoomed in meanwhile: the finer one was done first, and stays)

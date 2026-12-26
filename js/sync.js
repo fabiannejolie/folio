@@ -1,7 +1,9 @@
 // The library on all of a person's devices, by way of their own Google Drive (drive.js). There, in a folder "Folio", lies
 // every book as the PDF it is, and beside it one file with all Folio knows of it (syncstate.js). A round: see what is on
 // Drive, join it with what is here, show the outcome here and put it there. Everything works without, as it always did.
+import { notasDe, porNota, tirarNota } from './acervo.js';
 import { loadShelves, saveShelves } from './arrange.js';
+import { tr } from './i18n.js';
 import * as drive from './drive.js';
 import { handReady } from './handtext.js';
 import { newId } from './library.js';
@@ -57,6 +59,9 @@ function readState(text, name) {
   if (st?.v !== 1 || !st.e || typeof st.gone !== 'number') throw new Error(`Can’t read ${name}`);
   return st;
 }
+
+/** How a scan's pages are cut and ordered (escan.js): the marks are counted in those pages. */
+const layout = (m) => JSON.stringify([m.escan?.dupla || null, !!m.escan?.avesso, !!m.escan?.limpa]);
 
 const assign = (meta, want) => {
   for (const [k, v] of Object.entries(want)) if (v === undefined) delete meta[k];
@@ -131,7 +136,7 @@ export class Sync {
     if (!this.on) return;
     if (this.running) return (this.again = true);
     const { app } = this;
-    if (app.importing || app.setting) return this.soon(5000);
+    if (app.importing || app.setting || app.saindo.size) return this.soon(5000);
     this.running = true;
     this.touched = false;
     try {
@@ -157,7 +162,7 @@ export class Sync {
       localStorage.setItem(ON, '0');
       this.on = false;
       this.say(err.message);
-      this.app.ui.toast('Google Drive: turn it on again in Settings', 7000);
+      this.app.ui.toast(tr('Google Drive: turn it on again in Settings'), 7000);
       return;
     }
     if (!err.offline) console.error('sync', err);
@@ -171,7 +176,7 @@ export class Sync {
     const { dirty, all } = this;
     this.dirty = new Set();
     this.all = false;
-    this.say('Syncing…');
+    this.say(tr('Syncing…'));
     const files = await drive.list();
     this.ids = new Set(files.map((f) => f.id));
     this.folder = files.find((f) => f.props.folio === 'folder')?.id;
@@ -195,14 +200,14 @@ export class Sync {
     const keys = [...new Set([...here.keys(), ...on.keys(), ...known.filter((k) => k !== SHELVES)])];
     let i = 0;
     for (const key of keys) {
-      if (++i % 5 === 0 || !here.has(key)) this.say(`Syncing ${i} of ${keys.length}…`);
+      if (++i % 5 === 0 || !here.has(key)) this.say(tr('Syncing {0} of {1}…', i, keys.length));
       await one(key, () => this.book(key, here.get(key), on.get(key) || [], all || dirty.has(here.get(key))));
     }
     if (wrong.length) {
       this.all = true;
       this.say(wrong[0].message);
       this.soon(300000);
-    } else if (this.on) this.say(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+    } else if (this.on) this.say(tr('Synced {0}', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
   }
 
   /** What Drive says of a key, joined with what this device last knew. */
@@ -315,7 +320,7 @@ export class Sync {
     const marksOf = () => (this.open(id) ? this.app.reader.ink.marks : store.getMarks(id));
     if (!alive(st) && known && alive(known)) {
       // deleted on another device; unless something was changed here
-      if (!differs(known, snapshot(meta, await marksOf()))) {
+      if (!differs(known, snapshot(meta, await marksOf(), await notasDe(id)))) {
         if (this.open(id)) return null; // (not out of your hands)
         await store.deleteBook(id);
         this.app.metas = this.app.metas.filter((m) => m.id !== id);
@@ -332,6 +337,16 @@ export class Sync {
       ({ st, known, mine } = anew);
       meta = this.meta(id);
     }
+    // a scan split, cleaned or turned round on another device: first so here, or the marks would land on other pages
+    if (set && !meta.text && !mine && layout(meta) !== layout(set.meta) && !(known?.e.set && layout(known.e.set[1].meta) === layout(set.meta))) {
+      if (this.open(id)) return null;
+      const { escan } = set.meta;
+      await this.app.mudarEscan(id, { limpa: !!escan?.limpa, dupla: !!escan?.dupla, avesso: !!escan?.avesso });
+      this.touched = true;
+      if (layout(this.meta(id)) !== layout(set.meta)) return null;
+      return this.join(key, id, files, st, known, whole);
+    }
+    if (!meta.text && set && layout(meta) !== layout(set.meta)) mine = true; // (changed here)
     if (!set || mine || !whole(st)) {
       const said = madeOf(meta);
       const value = await this.send(key, id, files, said);
@@ -342,11 +357,12 @@ export class Sync {
     if (Object.values(st.e).some(([, v]) => v?.[1]?.tool === 'text')) await handReady();
 
     const marks = await marksOf();
+    const notes = await notasDe(id);
     // (from here on nothing may come in between, for a book that is open)
     meta = this.meta(id);
     if (!meta || this.leaving.has(id) || this.busy(id) || (this.open(id) && marks !== this.app.reader.ink.marks)) return null;
     if (this.open(id) && this.app.reader._saveT) this.app.reader.saveNow(); // (a page just turned)
-    const next = take(st, known, snapshot(meta, marks), Date.now());
+    const next = take(st, known, snapshot(meta, marks, notes), Date.now());
     if (isTurned(next) !== !!meta.turned) {
       // read from the other end on another device: so it is here, once it is shut
       if (this.open(id)) return null;
@@ -356,12 +372,12 @@ export class Sync {
       if (this.open(id)) await this.app.reader.reloadMarks(); // (opened this very moment)
       return this.join(key, id, files, st, known, whole);
     }
-    await this.put(meta, next, marks);
+    await this.put(meta, next, marks, notes);
     return next;
   }
 
   /** Show here what the state says. */
-  async put(meta, st, marks) {
+  async put(meta, st, marks, notes) {
     const { app } = this;
     const r = app.reader;
     const open = this.open(meta.id);
@@ -390,6 +406,14 @@ export class Sync {
       if (pages.size && this.open(meta.id)) await r.reloadMarks(); // (opened this very moment)
     }
     if (Object.keys(news).length) await store.putBook(meta);
+    const had = new Map(notes.map(({ livro, ...n }) => [n.id, n]));
+    let noted = false;
+    for (const n of want.notes) {
+      if (!equal(had.get(n.id), n)) await porNota({ ...n, livro: meta.id }), (noted = true);
+      had.delete(n.id);
+    }
+    for (const n of had.values()) await tirarNota({ ...n, livro: meta.id }), (noted = true);
+    if (noted && this.open(meta.id)) await r.recarregarNotas();
   }
 
   /** Its files on Drive: → { files, srcName, meta }, or null. Those that got there before are not sent again. */
@@ -415,7 +439,7 @@ export class Sync {
   /** A book that isn't here yet. */
   async fetch(st) {
     const { files, srcName, meta: said } = st.e.set[1];
-    let { meta: fields, marks } = bookOf(st, 1);
+    let { meta: fields, marks, notes } = bookOf(st, 1);
     const meta = { ...said, id: newId() };
     assign(meta, fields);
     if (isTurned(st)) marks = turnAround(meta, marks);
@@ -424,6 +448,7 @@ export class Sync {
     for (const [kind, id] of Object.entries(files)) got[kind] = await drive.download(id);
     await store.addBook(meta, got.pdf, got.cover, got.src ? { src: got.src, srcName, map: readMap(await got.map.text()) } : null);
     for (const [page, strokes] of marks) await store.putMarks(meta.id, page, strokes);
+    for (const n of notes) await porNota({ ...(isTurned(st) ? { ...n, page: meta.turned + 1 - n.page } : n), livro: meta.id });
     this.touched = true;
     return true;
   }

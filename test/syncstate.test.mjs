@@ -167,3 +167,21 @@ test('turned on one device after it was synced: the marks stay, and turning it b
   const back = flip(meta, marks);
   assert.ok(!isTurned(put(st, meta, back, 300)));
 });
+
+test('notes go with the book; one written over or deleted is so everywhere', () => {
+  const note = (id, texto, over = {}) => ({ id, livro: 'x', page: 3, a: 1, b: 4, trecho: 'abc', texto, ...over });
+  const snap = (notes, meta = book()) => snapshot(meta, new Map(), notes);
+  const base = stamp(empty(), snap([note('n1', 'one'), note('n2', 'two')]), 100, true);
+  const a = stamp(base, snap([note('n1', 'one, again')]), 200); // n2 deleted
+  const b = stamp(base, snap([note('n1', 'one'), note('n2', 'two'), note('n3', 'three')]), 210);
+  const got = bookOf(merge(a, b), 1).notes.sort((x, y) => (x.id < y.id ? -1 : 1));
+  assert.deepEqual(got.map((n) => [n.id, n.texto, n.page]), [['n1', 'one, again', 3], ['n3', 'three', 3]]);
+  assert.ok(!('livro' in got[0])); // (the book has another id on the other device)
+});
+
+test('the shape of a marker goes with its bookmark', () => {
+  const look = { f: 'gato', c: 'azul' };
+  const s = put(empty(), book({ bookmarks: [2], flagLooks: { 2: look } }), [], 100, true);
+  assert.deepEqual(bookOf(s, 1).meta.flagLooks, { 2: look });
+  assert.equal(bookOf(put(s, book(), [], 200), 1).meta.flagLooks, undefined);
+});

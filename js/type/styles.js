@@ -326,6 +326,7 @@ export const CURIOS = {
       fr: 'Composé avec les caractères du Dr John Fell',
       it: 'Composto con i caratteri del Dr. John Fell',
       es: 'Compuesto con los tipos del Dr. John Fell',
+      pt: 'Composto com os tipos do Dr. John Fell',
     },
     page: [130, 200],
     measure: 95,

@@ -1,5 +1,6 @@
 // The open book: how it opens and closes, its frame-by-frame life, flags, paper, tools and the bar. Turning leaves,
 // gestures, the fit on screen and the pages' images are in modules of their own, joined on at the end.
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { OpenBook } from './openbook.js';
 import { Leaf } from './leaf.js';
@@ -7,10 +8,12 @@ import { LV, NR } from './airleaf.js';
 import { NARC, STATIONS } from './block.js';
 import { BookLight } from './booklight.js';
 import { seedOf } from './years.js';
-import { END_OF_SKIN, END_TINT, dressOpenBook, lightUniforms, openBookMaterials } from './bookmats.js';
+import { END_OF_SKIN, END_TINT, dressOpenBook, lightUniforms, openBookMaterials, paperUniforms } from './bookmats.js';
+import { corNatural, marcadorDeSempre } from './adesivos.js';
 import { bindingKind, bindingMaps } from './binding.js';
 import { firstInside, leavesOf, moved, onRight, pageOf, pagesAt, spreadOf, startOf } from './leaves.js';
-import { FLAG, flagsOf, makeFlagMesh, flagMatrix, flagScreenBox, pickBox } from './markers.js';
+import { FLAG, corDe, flagsOf, lugarLivre, makeFlagMesh, flagMatrix, flagScreenBox, pickBox } from './markers.js';
+import { estado, materialMarcador, tapar } from './papelavulso.js';
 import { applyPaper } from './paper.js';
 import { InkLayer } from './ink.js';
 import { openBookPdf, renderQueue, readOutline } from './pdfdoc.js';
@@ -24,6 +27,7 @@ import { Texting } from './texting.js';
 import { Turning } from './turning.js';
 import { Gestures } from './gestures.js';
 import { View } from './reader-view.js';
+import { Realces } from './realces.js';
 import { Words } from './words.js';
 import { Thumbs } from './thumbs.js';
 import { clamp, lerp, seg, easeInOutCubic, easeOutCubic, easeInOutSine, smoothDamp, smoothstep } from './anim.js';
@@ -182,6 +186,7 @@ export class Reader {
     this.layStacks();
     book.lightPages();
     this.openText();
+    this.abrirRealces();
     this.initMarkers();
 
     this.scanSamples = [];
@@ -198,7 +203,7 @@ export class Reader {
     app.shelf.openGapWidth = this.computeGapWidth();
 
     this.ink = new InkLayer(this.meta.id, d.Wp / d.Hp, (page) => this.onInkChanged(page), () => app.invalidate());
-    this.ink.onLost = () => app.ui.toast('No room left: your last marks could not be saved', 6000);
+    this.ink.onLost = () => app.ui.toast(tr('No room left: your last marks could not be saved'), 6000);
     this.ink.load().then(() => this.refreshAllLeafTextures());
     this.placeLightFrame();
     this.measureView();
@@ -212,7 +217,7 @@ export class Reader {
     });
     Promise.all([store.getFile(this.meta.id), known])
       .then(([blob]) => {
-        if (!blob) throw new Error('The PDF file for this book is missing.');
+        if (!blob) throw new Error(tr('The PDF file for this book is missing.'));
         return blob.arrayBuffer();
       })
       .then((buf) => openBookPdf(buf, this.meta))
@@ -224,9 +229,15 @@ export class Reader {
         this.doc = doc;
         this.docs = [doc];
         this.readText(doc);
+        this.mudouDePagina();
         if (this.meta.size / d.pages > 24e3) this.moreHands(); // (pictures of pages, then)
         // your place first, then the pages seen while opening
         this.prefetchSpread(this.sTarget, 0);
+        if (this.phase === 'opening' && this.s !== this.sTarget) {
+          // (opened further in, it falls open a few leaves short of the place and riffles there: those show too)
+          const l = 2 * this.s + d.from - 1;
+          for (const n of [l + 1, l]) this.requestPage(n, 1);
+        }
         this.requestPage(d.from + 1, 1);
         this.requestPage(d.from, 1);
         this.requestPage(d.from - 1, 1);
@@ -237,7 +248,7 @@ export class Reader {
       })
       .catch((err) => {
         console.error(err);
-        app.ui.toast(err.message || 'Could not open this PDF.');
+        app.ui.toast(err.message || tr('Could not open this PDF.'));
       });
 
     this.meta.openedAt = Date.now();
@@ -250,6 +261,10 @@ export class Reader {
 
   close() {
     if (!this.active || this.phase === 'closing') return;
+    this.app.voz.fechar();
+    this.app.ui.fecharNota();
+    this.app.ui.fecharDicionario(true);
+    this.app.ui.fecharCartela(true);
     this.showShelf(true);
     // whatever is in the air lands where it was going (a leaf in your hand, on the nearer side)
     this.lifted = null;
@@ -680,7 +695,10 @@ export class Reader {
 
 
   disposeMarkers() {
-    for (const m of this.flagMeshes.values()) if (m.parent) m.parent.remove(m);
+    for (const m of this.flagMeshes.values()) {
+      if (m.parent) m.parent.remove(m);
+      m.geometry.dispose();
+    }
     this.flagMeshes.clear();
     this.flags = [];
     this.finger = null;
@@ -695,6 +713,15 @@ export class Reader {
     this.app.invalidate();
   }
 
+  /** O papel dos marcadores (e da cartela): o das páginas, com a idade, o uso, os rasgos e o fogo dos ajustes. */
+  papelMarcador() {
+    if (!this.matMarcador) {
+      this.estadoPapel = estado(this.paperRes || this.app.paperFor(this.meta));
+      this.matMarcador = materialMarcador({ ...paperUniforms(this.app.shared.paper), ...this.estadoPapel });
+    }
+    return this.matMarcador;
+  }
+
   /** The flags follow the book's bookmarks. */
   syncFlags() {
     const flags = flagsOf(this.meta);
@@ -702,12 +729,14 @@ export class Reader {
     for (const [key, m] of this.flagMeshes)
       if (!keep.has(key + m.userData.flag.tone)) {
         if (m.parent) m.parent.remove(m);
+        m.geometry.dispose();
         this.flagMeshes.delete(key);
       }
     for (const f of flags) {
       let m = this.flagMeshes.get(f.key);
       if (!m) {
-        m = makeFlagMesh(f);
+        const mesh = (m = makeFlagMesh(f, this.papelMarcador()));
+        mesh.onBeforeRender = () => tapar(mesh.material, mesh.userData.tampa, this.model && this.model.mats.edge.uniforms);
         m.visible = false;
         this.flagMeshes.set(f.key, m);
       }
@@ -745,6 +774,27 @@ export class Reader {
 
 
   /**
+   * Num livro rasgado um marcador de outra folha se vê pelos buracos das que estão por cima (papelavulso.js). P: onde ele está.
+   * topo: a folha de cima de cada lado. → o que `tapar` quer saber, ou null.
+   */
+  porCimaDe(f, P, lift, sd, topo) {
+    const e = this.model.mats.edge.uniforms;
+    const alto = topo[sd];
+    if (!alto || !(e.faltaK.value.x > 0)) return null;
+    const { d } = this;
+    const J = Math.abs(f.k - alto.k);
+    const n = J + (f.front === !sd ? 0 : 1);
+    // até onde sobe a folha de cima, na largura do marcador (os de cima continuam na frente dos de baixo)
+    let z = -Infinity;
+    const fila = (NR - 1) * (NARC + 1);
+    const perto = 2.4 / d.Wp;
+    for (let i = 0; i <= NARC; i++) if (Math.abs(STATIONS[i] - f.u) < perto) z = Math.max(z, alto.P[(fila + i) * 3 + 2]);
+    const sobe = Math.max(0, z - P.z) + 0.05 + 0.1 * (1 - n / (d.leaves + 1));
+    const lado = f.front ? 1 : -1;
+    return { ergue: sobe * (sd ? -1 : 1) * lado, tampa: [n, alto.k, sd ? -1 : 1, J], lugar: [f.u * d.Wp, d.Hp + lift, lado], W: d.Wp, H: d.Hp };
+  }
+
+  /**
    * Every frame: each flag rides its leaf — on a sheet that is turning, or at its depth in a stack. One on a leaf
    * inside a block that is crossing waits until it lands.
    */
@@ -755,6 +805,9 @@ export class Reader {
     const { shape } = this.model;
     const at = (this._at ||= {});
     const peek = this.app.peek && this.app.peek.where === 'reader' ? this.app.peek.flag.key : null;
+    const topo = [null, null];
+    for (const l of this.leafOf.values())
+      if (l.resting && (!topo[l.side] || (l.side ? l.k > topo[1].k : l.k < topo[0].k))) topo[l.side] = l;
     for (const f of this.flags) {
       const mesh = this.flagMeshes.get(f.key);
       const ud = mesh.userData;
@@ -782,7 +835,20 @@ export class Reader {
       }
       if (mesh.parent !== this.model.group) this.model.group.add(mesh);
       mesh.visible = true;
+      ud.tampa = ud.voo || (leaf && !leaf.resting) ? null : this.porCimaDe(f, _P, ud.lift, leaf ? leaf.side : f.k < c ? 1 : 0, topo);
       flagMatrix(mesh.matrix, _P, _T, _U, _N, ud.lift, f.front ? 1 : -1);
+      if (ud.voo) {
+        // (vem da cartela, por cima da mesa)
+        const v = ud.voo;
+        v.t = Math.min(1, v.t + dt / v.dur);
+        const e = v.t * v.t * (3 - 2 * v.t);
+        mesh.matrix.decompose(_P, v.q, v.s);
+        v.p.lerpVectors(v.p0, _P, e);
+        v.p.z += 3.2 * Math.sin(Math.PI * e) * (1 - 0.4 * e);
+        mesh.matrix.compose(v.p, v.q.slerpQuaternions(v.q0, v.q.clone(), e), v.s.lerpVectors(v.s0, v.s, e));
+        if (v.t >= 1) ud.voo = null;
+        busy = true;
+      }
       mesh.matrixWorldNeedsUpdate = true;
     }
     return busy;
@@ -804,7 +870,7 @@ export class Reader {
       const m = this.flagMeshes.get(f.key);
       if (!m.visible || !m.parent) continue;
       m.updateWorldMatrix(true, false);
-      items.push({ flag: f, box: flagScreenBox(m.matrixWorld, this.app.camera, this.app.width, this.app.height) });
+      items.push({ flag: f, box: flagScreenBox(m.matrixWorld, this.app.camera, this.app.width, this.app.height, 0, f) });
     }
     return items;
   }
@@ -815,7 +881,7 @@ export class Reader {
     const m = this.flagMeshes && this.flagMeshes.get(key);
     if (!m || !m.visible || !m.parent) return null;
     m.updateWorldMatrix(true, false);
-    return flagScreenBox(m.matrixWorld, this.app.camera, this.app.width, this.app.height);
+    return flagScreenBox(m.matrixWorld, this.app.camera, this.app.width, this.app.height, 0, m.userData.flag);
   }
 
 
@@ -874,10 +940,13 @@ export class Reader {
     this.paperRes = r;
     this.app.shared.paper.use(r.type); // the type's own fibres, formation and surface
     this.setPress(r.press);
+    if (this.estadoPapel) estado(r, this.estadoPapel);
+    this.app.cartela?.envelhecer();
     applyPaper(this.app.shared.paper.u, r, this.d.Wp, this.d.Hp);
     const { look } = this.meta;
     const { Wp: W, Hp: H, leaves } = this.d;
-    this.past = { seed: seedOf(this.meta), leaves, W, H, leather: bindingKind(look) === 'leather' };
+    this.past = { seed: seedOf(this.meta), leaves, W, H, leather: bindingKind(look) === 'leather', esp: this.d.tp / leaves };
+    this.past.falta = this.app.shared.paper.years.falta(this.past, r);
     if (r.wear > 0 || r.settings.age > 0) this.app.shared.paper.years.scuff();
     this.model.hurt = { wear: r.wear, seed: this.past.seed };
     dressOpenBook(this.model.mats, { cloth: look.cloth, maps: bindingMaps(look), paper: r, book: this.past });
@@ -889,6 +958,7 @@ export class Reader {
       this.ageLeaf(leaf, sd ? -1 : leaves);
     });
     this.quick = false;
+    if (!quick && r.dano[0] + r.dano[1] > 0.002 && !this.meta.margens) this.medirMargem();
     if (!quick) this.ageAhead();
     this.app.invalidate();
   }
@@ -900,8 +970,50 @@ export class Reader {
     const r = this.paperRes;
     const was = leaf.past;
     const end = this.ends.includes(leaf);
-    leaf.setPast(r && this.active && (k != null || end) ? years.take(k, this.past, r, this.soilFor(k), this.quick) : null, r ? r.cockleK : 0);
+    leaf.setPast(r && this.active && (k != null || end) ? years.take(k, this.past, end ? { ...r, dano: [0.6 * r.dano[0], 0.5 * r.dano[1], ...r.dano.slice(2).map((m) => 0.62 * m)] } : this.poupa(k, r), this.soilFor(k), this.quick) : null, r ? r.cockleK : 0);
+    leaf.setFalta(r && this.active && (end || k != null) ? this.model.mats.edge.uniforms : null, k, end);
     years.release(was);
+  }
+
+  /** Quanto as folhas deste livro podem perder: medido uma vez, na primeira em que ele aparece rasgado ou queimado. */
+  async medirMargem() {
+    const { meta, text } = this;
+    if (!text || this._medindo === text) return;
+    this._medindo = text;
+    const m = await this.app.medirMargem().catch(() => null);
+    if (!m || this.meta !== meta || !this.active) return;
+    meta.margens = m;
+    store.putBook(meta).catch(() => {});
+    this.applyPaper();
+  }
+
+  /** O papel da folha k: onde as palavras chegam mais perto da borda que no resto do livro, os rasgos param antes. */
+  poupa(k, r) {
+    const [rasgos, queimado, ...M] = r.dano;
+    if (rasgos + queimado < 0.002 || k == null || k < 0 || k >= this.d.leaves || !this.text) return r;
+    if (!this._folgas || this._folgas.text !== this.text) this._folgas = { text: this.text, de: new Map() };
+    const { de } = this._folgas;
+    if (!de.has(k)) {
+      de.set(k, [9, 9, 9]);
+      const { d, _folgas: minhas } = this;
+      const le = (n, t) => {
+        if (!t || !t.lines.length || this._folgas !== minhas || !this.active) return;
+        const menor = (f) => Math.min(...t.lines.map(f));
+        const aqui = [menor((q) => (onRight(d.from, n) ? 1 - q.x1 : q.x0)) * d.Wp, menor((q) => q.y0) * d.Hp, menor((q) => 1 - q.y1) * d.Hp];
+        const antes = de.get(k);
+        const agora = antes.map((x, i) => Math.min(x, Math.max(0.12, 0.95 * aqui[i])));
+        de.set(k, agora);
+        const leaf = this.leafOf.get(k);
+        const ate = this.paperRes && this.paperRes.dano.slice(2);
+        if (leaf && ate && agora.some((x, i) => x < Math.min(antes[i], ate[i]) - 0.02)) {
+          this.ageLeaf(leaf);
+          this.app.invalidate();
+        }
+      };
+      for (const n of this.sidesOf(k)) if (n) le(n, this.text.words(n, (t) => le(n, t)));
+    }
+    const folga = de.get(k);
+    return folga.some((x, i) => x < M[i]) ? { ...r, dano: [rasgos, queimado, ...M.map((x, i) => Math.min(x, folga[i]))] } : r;
   }
 
   /** The leaves the next turns will show get their years' marks while the book lies still, one at a time. */
@@ -913,7 +1025,7 @@ export class Reader {
       if (this.phase !== 'reading' || this.flights.length) return this.ageAhead();
       const { years } = this.app.shared.paper;
       for (const k of [this.s + 1, this.s - 2, this.s + 2, this.s - 3])
-        if (k >= 0 && k < this.d.leaves && years.ready(k, this.past, r, this.soilFor(k))) return this.ageAhead(60);
+        if (k >= 0 && k < this.d.leaves && years.ready(k, this.past, this.poupa(k, r), this.soilFor(k))) return this.ageAhead(60);
     }, wait);
   }
 
@@ -966,10 +1078,11 @@ export class Reader {
         this.finger = null;
         this.jumpLanded = null;
         this.syncFinger();
-        this.app.ui.toast('Reading on from here', 1800);
+        this.app.ui.toast(tr('Reading on from here'), 1800);
       }
     }
     this.side = this.sideOf(this.s, this.side);
+    this.mudouDePagina();
     this.prefetchSpread(this.s, 1);
     this.evictPages();
     this.updateBar();
@@ -1100,10 +1213,40 @@ export class Reader {
     if (b.has(this.s)) {
       b.delete(this.s);
       if (this.meta.flagNames) delete this.meta.flagNames[this.s];
-    } else b.add(this.s);
+      if (this.meta.flagLooks) delete this.meta.flagLooks[this.s];
+    } else {
+      const { f, c } = marcadorDeSempre();
+      (this.meta.flagLooks ||= {})[this.s] = { f, c: c || (f === 'tira' ? corDe(this.s) : corNatural[f]), u: lugarLivre(this.meta, this.s) };
+      b.add(this.s);
+    }
     this.meta.bookmarks = [...b].sort((a, c) => a - c);
     store.putBook(this.meta).catch(() => {});
     this.syncFlags();
+    this.updateBar();
+  }
+
+  /**
+   * Cola um marcador nas páginas abertas (o que houver ali sai). look: { f: forma, c: cor, e: na da esquerda, u: em que ponto
+   * do alto, 0 na lombada … 1 na frente }. de: de onde vem, no referencial do livro.
+   */
+  colar(look, de = null) {
+    const { meta, s } = this;
+    look.u ??= lugarLivre(meta, s);
+    meta.bookmarks = [...new Set([...(meta.bookmarks || []), s])].sort((a, c) => a - c);
+    (meta.flagLooks ||= {})[s] = look;
+    store.putBook(meta).catch(() => {});
+    const antes = this.flagMeshes.get('b' + s);
+    if (antes) {
+      if (antes.parent) antes.parent.remove(antes);
+      antes.geometry.dispose();
+      this.flagMeshes.delete('b' + s);
+    }
+    this.syncFlags();
+    const m = this.flagMeshes.get('b' + s);
+    if (m && de) {
+      const v = (m.userData.voo = { t: 0, dur: 0.62, p0: new THREE.Vector3(), q0: new THREE.Quaternion(), s0: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() });
+      de.decompose(v.p0, v.q0, v.s0);
+    }
     this.updateBar();
   }
 
@@ -1154,6 +1297,15 @@ export class Reader {
       else return false;
       return true;
     }
+    const { voz } = this.app;
+    if (k === 'v') {
+      voz.aberta ? voz.fechar() : voz.abrir();
+      return true;
+    }
+    if (k === ' ' && voz.aberta) {
+      voz.alternar();
+      return true;
+    }
     switch (k) {
       case 'ArrowRight':
         this.next();
@@ -1178,6 +1330,8 @@ export class Reader {
         if (!this.search) return false;
         this.nextFind(e.shiftKey ? -1 : 1);
         return true;
+      case 'x':
+        return this.outraPagina();
       case 'r':
         this.returnToFinger();
         return true;
@@ -1234,7 +1388,7 @@ export class Reader {
 // The reader's parts, each in its own module, joined into one class: the fit (reader-fit.js), one page or both
 // (reader-view.js), the pages' images (pages.js) and small pictures (thumbs.js), turning leaves (turning.js), gestures
 // (gestures.js) and the words (words.js).
-for (const part of [ReaderFit, View, Pages, Turning, Gestures, Words, Thumbs]) {
+for (const part of [ReaderFit, View, Pages, Turning, Gestures, Words, Thumbs, Realces]) {
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;
   Object.defineProperties(Reader.prototype, props);

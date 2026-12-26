@@ -60,6 +60,18 @@ export class Leaf extends LeafMesh {
     u.bendK.value = past ? BEND_FULL : 0.72 * cockle;
   }
 
+  /** O que falta das folhas debaixo dela (as uniforms das bordas do bloco), e que folha ela é; null: nada. */
+  /** guarda: é a folha colada na capa: num buraco dela só há o papelão. */
+  setFalta(e, k, guarda = false) {
+    const { u } = this;
+    u.folha.value = k ?? 0;
+    u.tFalta.value = e ? e.tFalta.value : CLEAN;
+    u.talude.value = e ? e.talude.value : u.talude.value;
+    if (e) u.faltaK.value.copy(e.faltaK.value);
+    else u.faltaK.value.set(0, 0, 0, 0);
+    if (guarda) u.faltaK.value.x *= -1;
+  }
+
   /** Lie on a side of the block. */
   rest(rest, sd, H) {
     const key = `${rest.key}|${sd}`;

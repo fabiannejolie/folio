@@ -112,7 +112,7 @@ export class Book {
     const close = (src) => {
       if (!ids.length) return;
       const tongue = (story.lang || 'en').split('-')[0];
-      const word = { de: 'Anmerkungen', it: 'Note', es: 'Notas', la: 'Adnotationes', grc: 'Σχόλια', el: 'Σημειώσεις', zh: '註' }[tongue] || 'Notes';
+      const word = { de: 'Anmerkungen', it: 'Note', es: 'Notas', pt: 'Notas', la: 'Adnotationes', grc: 'Σχόλια', el: 'Σημειώσεις', zh: '註' }[tongue] || 'Notes';
       out.push({ k: 'h', lvl: 1, depth: 1, extra: 1, src, runs: [{ t: word }] });
       for (const id of ids) {
         const n = this.fixed.get(id);
@@ -1809,7 +1809,7 @@ export class Book {
   colophon() {
     const { story, look } = this;
     if (this.fromRight) return ''; // (its letters are not those the style is named for)
-    const names = { en: 'Set in', de: 'Gesetzt aus der', fr: 'Composé en', it: 'Composto in', es: 'Compuesto en' };
+    const names = { en: 'Set in', de: 'Gesetzt aus der', fr: 'Composé en', it: 'Composto in', es: 'Compuesto en', pt: 'Composto em' };
     const a = names[this.tongue] || names.en;
     if (typeof look.typeName === 'object') return look.typeName[this.tongue] || look.typeName.en;
     return look.typeName && !look.han ? `${a} ${look.typeName}` : '';
@@ -1818,7 +1818,7 @@ export class Book {
   contentsPages(pdf, list) {
     const { look, S, L } = this;
     const M = this.F;
-    const words = { de: 'Inhalt', en: 'Contents', fr: 'Table des matières', it: 'Indice', es: 'Índice', la: 'Index capitum', grc: 'Περιεχόμενα', el: 'Περιεχόμενα', zh: '目錄', he: 'תוכן העניינים', ar: 'المحتويات', fa: 'فهرست', ur: 'فہرست', yi: 'אינהאַלט' };
+    const words = { de: 'Inhalt', en: 'Contents', fr: 'Table des matières', it: 'Indice', es: 'Índice', pt: 'Sumário', la: 'Index capitum', grc: 'Περιεχόμενα', el: 'Περιεχόμενα', zh: '目錄', he: 'תוכן העניינים', ar: 'المحتويات', fa: 'فهرست', ur: 'فہرست', yi: 'אינהאַלט' };
     const word = words[this.tongue] || 'Contents';
     const o = look.opening;
     const flat = Math.min(...list.map((c) => c.depth));

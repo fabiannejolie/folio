@@ -193,12 +193,118 @@ uniform vec2 size; // the page (cm)
 uniform vec4 leaf; // which, of how many, the book's number, toning
 uniform vec4 book; // … and four more made from it
 uniform vec2 K; // foxing, wear
+uniform vec2 dano; // rasgos, queimado
+uniform vec3 margens; // até onde podem ir (cm: a margem da impressão): na frente, no alto, no pé
 ${HASH}
 ${NOISE_GLSL}
 ${YEARS_GLSL}
 // how much this leaf was handled
 float worn() { return K.y * (0.6 + 0.4 * folioUsed(leaf.x, leaf.y, leaf.z)); }
+#ifdef NITIDO
+#define cloudAt(p) textureLod(tCloud, p, 0.0)
+#else
 #define cloudAt(p) texture2D(tCloud, p)
+#endif
+// O que falta da folha: quanto (cm) um ponto está para dentro do que restou dela (x), e a que distância está do fogo (y).
+// A costura segura a folha: junto dela falta menos. E nada passa da margem: as palavras ficam.
+vec2 perda(vec2 p, float k) {
+  vec2 r = vec2(9.0);
+  if (dano.x + dano.y < 0.002) return r;
+  float df = size.x - p.x, dt = p.y, dh = size.y - p.y;
+  float presa = 0.32 * (dt < dh ? margens.z : margens.y) * smoothstep(1.5, 0.0, p.x);
+  float e = min(df, min(dt, dh) + presa);
+  float M = mix(dt < dh ? margens.z : margens.y, margens.x, smoothstep(-0.8, 0.8, min(dt, dh) + presa - df));
+  // ao longo da borda, seguida pelos cantos
+  float ao = df < min(dt, dh) + presa ? p.y : (dt < dh ? -size.x + p.x : size.y + size.x - p.x);
+  vec4 g = cloudAt(p * 0.06 + k * vec2(0.031, 0.017) + book.xy);
+  vec4 f = cloudAt(p * 0.37 + k * 0.071 + book.zw);
+  vec4 h = cloudAt(p * 1.3 + k * 0.13);
+  // o que o livro inteiro sofreu junto: anda devagar de uma folha para a outra, e dá forma ao miolo
+  vec4 j = cloudAt(p * 0.05 + book.wz + k / leaf.y * vec2(0.23, 0.17));
+  float dente = 0.5 * (f.a - 0.5) + 0.22 * (h.a - 0.5) + 0.12 * (h.b - 0.5);
+  if (dano.x > 0.0) {
+    float R = dano.x;
+    // umas folhas sofreram, outras não
+    float sofreu = smoothstep(0.62 - 0.55 * R, 1.0 - 0.35 * R, rnd(vec3(k, 11.0, 5.0 + floor(book.x * 4096.0))).x);
+    // a borda comida
+    r.x = min(r.x, e - M * (0.16 * R + 0.62 * R * sofreu * max(0.0, g.g - 0.32) * 1.6 + 1.5 * R * max(0.0, j.g - 0.47)) - 0.09 * R * dente);
+    // camadas: as folhas rasgam aos maços, cada um do seu jeito
+    for (float i = 0.0; i < 3.0; i++) {
+      float maco = floor(k / (5.0 + 14.0 * i + 9.0 * i * i) + 0.9 * (g.b - 0.5) + 0.37 * i);
+      vec3 a = rnd(vec3(maco, 311.0 + i, floor(book.x * 4096.0)));
+      vec4 o = cloudAt(vec2(ao * 0.047, 0.0) + a.xy);
+      float some = smoothstep(0.4, 0.8, 0.72 * o.g + 0.28 * o.a + 0.22 * (a.z - 0.5));
+      r.x = min(r.x, e - M * R * (0.55 + 0.4 * a.z) * some - 0.1 * R * dente);
+    }
+    // mordidas que atravessam boa parte do livro
+    for (float i = 0.0; i < 5.0; i++) {
+      vec3 a = rnd(vec3(i, 401.0, floor(book.y * 4096.0)));
+      vec3 b = rnd(vec3(i, 431.0, floor(book.z * 4096.0)));
+      if (b.z > 0.35 + 0.8 * R) continue;
+      float onde = i < 3.0 ? size.y * (0.08 + 0.84 * a.x) : (a.x < 0.5 ? size.y + size.x * (0.05 + 0.6 * b.x) : -size.x * (0.05 + 0.6 * b.x));
+      float vivo = 1.0 - abs(k / leaf.y - a.y) / (0.12 + 0.3 * a.z);
+      if (vivo <= 0.0) continue;
+      float s = abs(ao - onde + 0.7 * (f.b - 0.5) + 1.2 * (a.z - 0.5) * vivo) / (0.7 + 1.5 * b.y);
+      r.x = min(r.x, e - M * 1.15 * R * sqrt(vivo) * max(0.0, 1.0 - s) + 0.35 * M * R * (g.a - 0.5) - 0.14 * dente);
+    }
+    // os cantos, sempre os primeiros a ir
+    for (float i = 0.0; i < 2.0; i++) {
+      float maco = floor(k / 11.0 + 0.8 * (g.b - 0.5));
+      float c = (df + (i < 0.5 ? dt : dh)) * 0.7071;
+      float quanto = 0.35 + 0.55 * cloudAt(vec2(k / leaf.y * 0.4 + 0.3 * i, 0.2) + book.zw).g + 0.45 * rnd(vec3(maco, 451.0 + i, 7.0)).x;
+      r.x = min(r.x, c - 0.7071 * (margens.x + (i < 0.5 ? margens.z : margens.y)) * R * (0.35 + 0.95 * quanto) - 0.3 * (g.b - 0.5) - 0.16 * dente);
+    }
+    // um canto que se foi
+    for (float i = 0.0; i < 2.0; i++) {
+      vec3 a = rnd(vec3(k, 21.0 + i, floor(book.y * 4096.0)));
+      if (a.x > 0.42 * R * R + 0.1 * R) continue;
+      float c = (df + (i < 0.5 ? dt : dh)) * 0.7071;
+      r.x = min(r.x, c - M * (0.75 + 0.6 * a.y) - 0.35 * (g.b - 0.5) - 0.2 * dente);
+    }
+    // rasgos: a folha aberta em cunha, a partir da borda
+    float c0 = floor(ao / 4.3);
+    for (float i = -1.0; i <= 1.0; i++) {
+      vec3 a = rnd(vec3(c0 + i, k, 201.0 + floor(book.z * 4096.0)));
+      vec3 b = rnd(vec3(c0 + i, k, 233.0 + floor(book.w * 4096.0)));
+      if (a.z > 0.5 * R * (0.35 + sofreu)) continue;
+      float fundo = M * (0.45 + 0.65 * a.y);
+      float s = ao - (c0 + i + 0.15 + 0.7 * a.x) * 4.3 + (b.x - 0.5) * 1.3 * e + 0.22 * (f.b - 0.5) * smoothstep(0.0, 0.3, e) + 0.1 * dente;
+      r.x = min(r.x, max(abs(s) - (0.012 + 0.16 * b.y * b.y) * max(0.0, 1.0 - e / fundo), e - fundo));
+    }
+  }
+  if (dano.y > 0.0) {
+    float Q = dano.y;
+    // o fogo atravessa várias folhas: cresce e some de uma para a outra
+    for (float i = 0.0; i < 13.0; i++) {
+      // (os quatro últimos nascem do lado da lombada, no alto ou no pé)
+      bool meio = i > 8.5;
+      float fundas = meio ? max(12.0, leaf.y * (0.08 + 0.07 * (i - 9.0))) : i < 5.0 ? 9.0 + 5.0 * i : max(20.0, leaf.y * (0.12 + 0.09 * (i - 5.0)));
+      float z = k / fundas + rnd(vec3(i, 41.0, floor(book.x * 4096.0))).x;
+      float zi = floor(z);
+      z -= zi;
+      vec3 a = rnd(vec3(i, zi, 61.0 + floor(book.y * 4096.0)));
+      vec3 b = rnd(vec3(i, zi, 83.0 + floor(book.z * 4096.0)));
+      if (a.z > 0.2 + 0.75 * Q) continue;
+      float vivo = smoothstep(0.0, 0.4, z) * smoothstep(1.0, 0.6, z);
+      bool lado = a.x < 0.55 && !meio;
+      vec2 at = lado ? vec2(size.x + 0.25, size.y * (0.04 + 0.92 * a.y)) : vec2((meio ? 0.48 * a.y : mix(0.45, 1.02, a.y)) * size.x, b.x < 0.5 ? -0.2 : size.y + 0.2);
+      float R = 0.25 + M * (0.35 + 0.75 * Q) * (0.45 + 0.75 * b.y) * vivo;
+      vec2 v = (p - at) * (lado ? vec2(1.0, 0.5 + 0.3 * b.z) : vec2(0.5 + 0.3 * b.z, 1.0));
+      float d = length(v) - R + 0.5 * R * (f.g - 0.5) + 0.16 * dente;
+      r.x = min(r.x, d);
+      r.y = min(r.y, d);
+    }
+    // e a borda toda chamuscada
+    float c = e - 0.05 * Q - 0.32 * M * Q * max(0.0, g.a - 0.42) - 0.9 * M * Q * max(0.0, j.a - 0.5);
+    r.x = min(r.x, c - 0.05 * dente);
+    r.y = min(r.y, c + 0.1 * (1.0 - Q) - 0.05 * dente);
+  }
+  // onde começa a impressão, a folha está inteira
+  float ate = 0.68 + 0.26 * smoothstep(0.3, 0.7, 0.55 * f.r + 0.45 * j.b);
+  float texto = min(df - ate * margens.x, min(dh - ate * margens.y, dt - ate * margens.z) + presa) + 0.08 * dente;
+  r = max(r, vec2(texto, texto - 0.05));
+  return r;
+}
 `;
 
 // tone (R), foxing (G), what hands left on the front (B) and on the back (A); a full channel is FULL measures
@@ -319,6 +425,17 @@ void main() {
   float W = worn();
   vec2 G = vec2(0.0);
   if (W > 0.0) G = W * (1.0 + 1.1 * W) * vec2(hands(p, 0.0, c, f), hands(p, 1.0, c.garb, f.gbra));
+  // onde rasgou, as fibras sujas; onde queimou, carvão, depois marrom, depois só amarelo
+  vec2 falta = perda(p, leaf.x);
+  float dentro = smoothstep(-0.02, 0.01, falta.x);
+  if (falta.x < 1.0) T += 0.35 * dentro * exp(-max(0.0, falta.x) / 0.1) * (0.4 + f.r);
+  if (falta.y < 3.0) {
+    float d = max(0.0, falta.y + 0.07 * (f.b - 0.5));
+    float carvao = dentro * smoothstep(0.2, 0.02, d) * (0.75 + 0.4 * f.r);
+    T += dentro * (1.3 * exp(-d / 0.22) + 0.45 * exp(-d / 0.75) * (0.4 + c.g));
+    F += 0.9 * dentro * exp(-d / 0.13) + 1.2 * carvao;
+    G += vec2(2.0 * carvao + 0.12 * dentro * exp(-d / 0.5));
+  }
   gl_FragColor = vec4(T, F, G) / ${FULL.toFixed(1)};
 }`;
 
@@ -414,9 +531,95 @@ void main() {
       in1 -= deep * max(0.0, 1.0 - abs(s) / (0.03 + 0.35 * deep));
     }
   }
+  in1 = min(in1, perda(p, leaf.x).x);
   if (deckle > 0.0) in1 = min(in1, q.x - deckle * (0.04 + 0.2 * line(p.y)));
   gl_FragColor = vec4(0.5 + 0.5 * g / ${BEND.toFixed(2)}, 0.5 + 0.5 * in1 / ${RIM.toFixed(2)}, min(1.0, broken));
 }`;
+
+// O que falta de todas as folhas do livro: uma linha para cada, ao longo da borda; quanto (da maior margem) falta na frente (R),
+// no alto (G) e no pé (B).
+const FALTA = /* glsl */ `${LEAF}
+void main() {
+  float k = floor(vUv.y * leaf.y);
+  vec3 falta = vec3(0.0), antes = vec3(-0.05), vivo = vec3(1.0);
+  const float N = 22.0;
+  float funda = max(margens.x, max(margens.y, margens.z));
+  float passo = funda / N;
+  for (float i = 0.0; i < N; i++) {
+    float e = (i + 0.5) * passo;
+    vec3 x = vec3(perda(vec2(size.x - e, vUv.x * size.y), k).x, perda(vec2(vUv.x * size.x, size.y - e), k).x, perda(vec2(vUv.x * size.x, e), k).x);
+    vec3 fim = e - passo * clamp(x / max(x - antes, vec3(1e-4)), 0.0, 1.0);
+    falta = mix(falta, mix(vec3(e), max(vec3(0.0), fim), step(vec3(0.0), x)), vivo);
+    vivo *= step(x, vec3(0.0));
+    antes = min(x, vec3(-1e-3));
+  }
+  gl_FragColor = vec4(falta / funda, 1.0);
+}`;
+
+/**
+ * GLSL para olhar dentro do miolo: o que resta de cada folha. faltaK: até quanto falta (cm; 0: livro inteiro), quantas
+ * folhas, a grossura de uma (cm), quanto queimou.
+ */
+export const FALTA_GLSL = /* glsl */ `
+uniform sampler2D tFalta;
+uniform vec4 faltaK;
+uniform vec2 pilha; // a folha de cima de cada lado (direito, esquerdo)
+uniform float talude[18]; // o corte é inclinado: quanto (cm) as folhas de baixo saem além da de cima, de 1/8 em 1/8 da altura
+float avanca(float lado, float f) {
+  f = clamp(f, 0.0, 1.0) * 8.0;
+  int i = int(min(floor(f), 7.0));
+  int o = lado < 0.5 ? 0 : 9;
+  return mix(talude[o + i], talude[o + i + 1], f - float(i));
+}
+// quanto (cm) p está para dentro do que restou da folha k (negativo: ali falta)
+float resta(vec2 p, float k, float lod) {
+  float v = (k + 0.5) / faltaK.y;
+  float a = textureLod(tFalta, vec2(p.y / pageSize.y, v), lod).r;
+  vec2 b = textureLod(tFalta, vec2(p.x / pageSize.x, v), lod).gb;
+  return min(pageSize.x - p.x - a * faltaK.x, min(pageSize.y - p.y - b.x * faltaK.x, p.y - b.y * faltaK.x));
+}
+// como duas medidas da superfície (q) mudam ao andar por ela na direção w
+vec2 anda(vec3 P, vec3 n, vec2 q, vec3 w) {
+  vec3 px = dFdx(P), py = dFdy(P);
+  vec3 r1 = cross(py, n), r2 = cross(n, px);
+  float det = dot(px, r1);
+  det = abs(det) < 1e-12 ? 1e-12 : det;
+  return vec2(dot(dFdx(q.x) * r1 + dFdy(q.x) * r2, w), dot(dFdx(q.y) * r1 + dFdy(q.y) * r2, w)) / det;
+}
+// O corte visto de lado: ao longo (cm), que folha, quanto falta ali (0 … 1), a que fundura (cm), quanto sobressai do que está em volta.
+vec3 corte(float ao, float k, float falta, float cm, float sobe) {
+  float h = k * faltaK.z; // cm
+  float mancha = 0.6 * folioNoise(vec2(ao * 0.8, h * 1.1)) + 0.4 * folioNoise(vec2(ao * 2.9, h * 3.7));
+  float fogo = faltaK.w * smoothstep(0.5, 1.1, falta + 0.8 * (mancha - 0.42));
+  float luz = clamp(1.0 + sobe, 0.3, 1.35) * (0.45 + 0.55 * exp(-0.8 * cm));
+  return luz * folioStain(0.75 * fogo, 0.6 * fogo, 0.95 * fogo * mancha);
+}
+// Onde não sobrou folha nenhuma: o papelão da capa, e o que ainda está colado nele da guarda. s: a que distância (cm, negativa)
+// está o papel que restou, que faz sombra. Contra a cor do papel.
+vec3 guarda(vec2 p, float lado, float s, float alto) {
+  vec2 o = p + vec2(13.0 * lado, 5.0 * lado);
+  float n = 0.5 * folioNoise(o * 0.55 + 3.0) + 0.32 * folioNoise(o * 1.7) + 0.18 * folioNoise(o * 6.0);
+  float d = min(pageSize.x - p.x, min(p.y, pageSize.y - p.y)) - abs(faltaK.x) * (2.3 * n - 0.62) - 0.05 * folioNoise(o * 19.0);
+  float fibra = folioNoise(o * vec2(5.0, 23.0)) * 0.6 + folioNoise(o * vec2(31.0, 9.0)) * 0.4;
+  vec3 tabua = vec3(0.4, 0.315, 0.225) * (0.78 + 0.34 * fibra) * (0.85 + 0.3 * n);
+  // (rasgada, a guarda deixa uma beira de fibras claras e uma película presa)
+  tabua = mix(tabua, vec3(0.6, 0.52, 0.41), 0.75 * smoothstep(-0.38, 0.0, d) * smoothstep(0.35, 0.65, folioNoise(o * 3.1 + 9.0) * 0.6 + 0.4 * fibra));
+  float q = faltaK.w;
+  vec3 papel = vec3(0.8, 0.76, 0.68) * mix(vec3(1.0), folioStain(q * 1.1 * exp(-max(0.0, d) / 0.4), q * 0.8 * exp(-max(0.0, d) / 0.16), 0.0), 0.8);
+  papel += 0.1 * smoothstep(0.09, 0.0, d);
+  vec3 c = mix(tabua, papel, smoothstep(-0.015, 0.015, d));
+  c *= 1.0 - 0.3 * smoothstep(-0.1, 0.0, d) * (1.0 - smoothstep(-0.01, 0.01, d));
+  float larga = 0.12 + 0.75 * alto;
+  return c * (1.0 - 0.55 * exp(min(0.0, s) / larga) * smoothstep(0.0, 0.25, alto)) * folioStain(0.0, 0.0, 0.3 * q * n);
+}
+// a beira queimada de uma folha, d (cm) para dentro dela
+vec3 chamusco(float d, float q) {
+  d = max(0.0, d);
+  float carvao = smoothstep(0.2, 0.02, d);
+  return folioStain(q * (1.3 * exp(-d / 0.22) + 0.45 * exp(-d / 0.75) * 0.7), q * (0.9 * exp(-d / 0.13) + 1.0 * carvao), q * 1.6 * carvao);
+}
+`;
+export const faltaUniforms = () => ({ tFalta: { value: CLEAN }, faltaK: { value: new THREE.Vector4() }, pilha: { value: new THREE.Vector2() }, talude: { value: new Array(18).fill(0) } });
 
 /** GLSL for the page: its two pictures, read back. */
 export const LEAF_YEARS_GLSL = /* glsl */ `
@@ -456,6 +659,8 @@ export class Years {
       leaf: { value: new THREE.Vector4() },
       book: { value: new THREE.Vector4() },
       K: { value: new THREE.Vector2() },
+      dano: { value: new THREE.Vector2() },
+      margens: { value: new THREE.Vector3() },
       cockle: { value: 0 },
       deckle: { value: 0 },
     };
@@ -463,6 +668,7 @@ export class Years {
     this.u = u;
     this.stain = mat(STAIN);
     this.shape = mat(SHAPE);
+    this.faltas = []; // o que falta das folhas de um livro: { key, map, v }
   }
 
   /** The clouds everything here is made from. */
@@ -493,6 +699,7 @@ export class Years {
       this.scuff();
     }
     for (const s of this.sheets) if (s.key) this.draw(s);
+    for (const f of this.faltas) this.desenharFalta(f);
   }
 
   /**
@@ -500,8 +707,8 @@ export class Years {
    * was handled; quick: smaller, while a slider is being drawn. Give it back with `release`. null: as good as new.
    */
   take(k, book, r, wear, quick = false) {
-    if (!(r.ageTone > 0.002 || r.foxK > 0.002 || wear > 0.002 || r.deckle > 0)) return null;
-    const v = [k, book.seed, book.leaves, book.W, book.H, r.ageTone, r.foxK, wear, r.cockleK, r.deckle, quick ? TALL / 2 : TALL];
+    if (!(r.ageTone > 0.002 || r.foxK > 0.002 || wear > 0.002 || r.deckle > 0 || r.dano[0] + r.dano[1] > 0.002)) return null;
+    const v = [k, book.seed, book.leaves, book.W, book.H, r.ageTone, r.foxK, wear, r.cockleK, r.deckle, quick ? TALL / 2 : TALL, ...r.dano];
     const key = v.map((x) => +x.toFixed(4)).join();
     let s = this.sheets.find((x) => x.key === key);
     if (!s) {
@@ -522,6 +729,41 @@ export class Years {
     return s;
   }
 
+  /** O que falta de todas as folhas de um livro (FALTA_GLSL); null: está inteiro. */
+  falta(book, r) {
+    if (r.dano[0] + r.dano[1] < 0.002) return null;
+    const v = [book.seed, book.leaves, book.W, book.H, ...r.dano];
+    const key = v.map((x) => +x.toFixed(4)).join();
+    let f = this.faltas.find((x) => x.key === key);
+    if (!f) {
+      f = this.faltas.length < 2 ? null : this.faltas.shift();
+      f ||= { map: new THREE.WebGLRenderTarget(512, 64, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }) };
+      f.key = key;
+      f.v = v;
+      this.desenharFalta(f);
+      this.faltas.push(f);
+    }
+    return f.map.texture;
+  }
+
+  desenharFalta({ map, v }) {
+    const { u } = this;
+    this.prepare();
+    const [seed, n, W, H, ...dano] = v;
+    const h = Math.min(1024, Math.max(16, n));
+    if (map.height !== h) map.setSize(512, h);
+    u.size.value.set(W, H);
+    u.leaf.value.set(0, n, seed, 0);
+    const part = (m) => (seed * m) % 1;
+    u.book.value.set(part(7919), part(104729), part(1299709), part(15485863));
+    u.dano.value.set(dano[0], dano[1]);
+    u.margens.value.set(dano[2], dano[3], dano[4]);
+    if (!this.contorno) {
+      this.contorno = new THREE.ShaderMaterial({ defines: { NITIDO: 1 }, uniforms: u, vertexShader: VERT, fragmentShader: FALTA, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    }
+    this.paper.draw(this.contorno, map);
+  }
+
   release(s) {
     if (s) s.refs--;
   }
@@ -536,7 +778,7 @@ export class Years {
   draw(s) {
     const { u, paper } = this;
     this.prepare();
-    const [k, seed, n, W, H, tone, fox, wear, cockle, deckle, tall] = s.v;
+    const [k, seed, n, W, H, tone, fox, wear, cockle, deckle, tall, ...dano] = s.v;
     this.drawn++;
     const w = Math.round((tall * W) / H / 8) * 8;
     for (const t of [s.stain, s.bend]) if (t.width !== w || t.height !== tall) t.setSize(w, tall);
@@ -545,6 +787,8 @@ export class Years {
     const part = (m) => (seed * m) % 1;
     u.book.value.set(part(7919), part(104729), part(1299709), part(15485863));
     u.K.value.set(fox, wear);
+    u.dano.value.set(dano[0], dano[1]);
+    u.margens.value.set(dano[2], dano[3], dano[4]);
     u.cockle.value = cockle;
     u.deckle.value = deckle;
     paper.draw(this.stain, s.stain);

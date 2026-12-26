@@ -3,7 +3,8 @@
 //
 // state { v, e: { key: [at, value] }, gone }. Every thing is an entry of its own, dated; the later one wins, null: taken away.
 //   m:…     one mark: [page, stroke], named after what is in it, so that the same mark is the same entry everywhere
-//   b:<s>   a bookmark: its name, or ''
+//   b:<s>   a bookmark: its name, or ''; f:<s> the shape and colour of its marker
+//   n:<id>  a note on a passage (without the book's id, which differs from device to device)
 //   turned  a PDF that is read from right to left (its marks and places are kept here as if it were not)
 //   s:<id>  a shelf: [name, place among them]       (in the state of the shelves)
 //   place   [spread, side]; opened, title, author, look, shelf …: the book's own fields
@@ -78,20 +79,27 @@ export function flip(meta, marks) {
   return out;
 }
 
-/** What a book is like here, as { key: value }. marks: Map(page → strokes) */
-export function snapshot(meta, marks) {
+// (a book read from the other end counts its pages backwards; the notes here are kept as if it didn't)
+const across = (meta, n) => (meta.turned ? { ...n, page: meta.turned + 1 - n.page } : n);
+
+/** What a book is like here, as { key: value }. marks: Map(page → strokes), notes: acervo.js */
+export function snapshot(meta, marks, notes = []) {
   const at = { ...meta };
   if (at.turned) marks = flip(at, marks);
   relay(at, 1);
   const out = { place: [at.spread || 0, at.side ?? null], opened: meta.openedAt || 0, shelf: SHELF.map((k) => meta[k] || null) };
   for (const k of FIELDS) out[k] = meta[k] ?? null;
   if (meta.turned) out.turned = true; // (only then: books from before are the same as ever)
-  for (const s of at.bookmarks || []) out[`b:${s}`] = (at.flagNames || {})[s] || '';
+  for (const s of at.bookmarks || []) {
+    out[`b:${s}`] = (at.flagNames || {})[s] || '';
+    if (at.flagLooks?.[s]) out[`f:${s}`] = at.flagLooks[s];
+  }
+  for (const { livro, ...n } of notes) out[`n:${n.id}`] = across(meta, n);
   for (const [page, strokes] of marks) for (const s of strokes) out[nameOf(page, s)] = [page, s];
   return out;
 }
 
-const THING = /^(?:[mbs]:|turned$)/; // what is there or isn't
+const THING = /^(?:[mbsnf]:|turned$)/; // what is there or isn't
 /** The same place, seen as one page or as two? */
 const samePlace = (a, b) => a[0] === b[0] && (a[1] == null || b[1] == null || a[1] === b[1]);
 
@@ -133,8 +141,11 @@ export function bookOf(st, from) {
   const [spread, side] = val('place') || [0, null];
   const flags = Object.entries(st.e).filter(([k, [, v]]) => k.startsWith('b:') && v != null).map(([k, [, v]]) => [+k.slice(2), v]);
   const meta = { spread, side: side ?? undefined, bookmarks: flags.map(([s]) => s).sort((a, b) => a - b), flagNames: Object.fromEntries(flags.filter(([, n]) => n)) };
+  const looks = Object.entries(st.e).filter(([k, [, v]]) => k.startsWith('f:') && v != null && st.e[`b:${k.slice(2)}`]?.[1] != null);
+  meta.flagLooks = Object.fromEntries(looks.map(([k, [, v]]) => [+k.slice(2), v]));
   relay(meta, from);
   delete meta.from;
+  if (!looks.length) meta.flagLooks = undefined;
   if (!Object.keys(meta.flagNames).length) meta.flagNames = undefined;
   meta.openedAt = val('opened') || 0;
   for (const k of FIELDS) if (st.e[k]) meta[k] = val(k) ?? undefined;
@@ -145,7 +156,8 @@ export function bookOf(st, from) {
     if (!marks.has(page)) marks.set(page, []);
     marks.get(page).push(s);
   }
-  return { meta, marks };
+  const notes = Object.entries(st.e).filter(([k, [, v]]) => k.startsWith('n:') && v != null).map(([, [, n]]) => n);
+  return { meta, marks, notes };
 }
 
 export const isTurned = (st) => !!st.e.turned?.[1];
@@ -160,7 +172,7 @@ export function bookFor(st, meta) {
   Object.assign(at, { spread, side, bookmarks, flagNames });
   const marks = flip(at, want.marks);
   relay(at, fromOf(meta));
-  return { meta: { ...want.meta, spread: at.spread, side: at.side, bookmarks: at.bookmarks, flagNames: at.flagNames }, marks };
+  return { meta: { ...want.meta, spread: at.spread, side: at.side, bookmarks: at.bookmarks, flagNames: at.flagNames }, marks, notes: want.notes.map((n) => across(meta, n)) };
 }
 
 /** The pages that change when `marks` are to be what is `wanted`: Map(page → strokes), those here kept as they are. meta: whose they are, if it may be turned. */

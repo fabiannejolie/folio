@@ -63,8 +63,12 @@ export class Gestures {
     for (const leaf of this.leafOf.values()) if (leaf.resting) meshes.push(leaf.mesh);
     const hit = this.raycaster.intersectObjects(meshes, false)[0];
     if (!hit) return null;
-    const leaf = hit.object.userData.leaf;
-    const front = leaf.side === 0;
+    let leaf = hit.object.userData.leaf;
+    // (a page whose edge the mouse has just raised isn't at rest, and the ray finds the one under it, which lies in the
+    // same place: what is seen there is the raised one)
+    const up = this.lifted && this.leafOf.get(this.lifted.k);
+    if (up && !up.resting && leaf.side === (this.lifted.dir > 0 ? 0 : 1) && (leaf.side ? hit.uv.x > 0.2 : hit.uv.x < 0.8)) leaf = up;
+    const front = hit.object.userData.leaf.side === 0;
     const page = this.sidesOf(leaf.k)[front ? 0 : 1];
     if (!page) return null;
     return { leaf, page, front, u: front ? hit.uv.x : 1 - hit.uv.x, v: 1 - hit.uv.y, uvx: hit.uv.x, uvy: hit.uv.y };
@@ -196,7 +200,7 @@ export class Gestures {
       // grabbed near the fore-edge: lift the leaf right away
       const dir = hit.front ? +1 : -1;
       if (this.startDrag(dir, e.clientX, e.clientY)) {
-        this.gesture = { mode: 'turn', quiet };
+        this.gesture = { mode: 'turn', quiet, hit };
         return;
       }
     }
@@ -412,7 +416,10 @@ export class Gestures {
       const fl = this.flights.find((f) => f.mode === 'drag');
       const quick = (e.timeStamp || performance.now()) - p.t0 < this.app.tapMs;
       // a tap on the fore-edge turns the page, from where your finger had lifted it
-      if (fl && !fl.caught && moved < 10 && quick && !g.quiet && e.type !== 'pointercancel') this.tapDrag(fl);
+      if (fl && !fl.caught && moved < 10 && quick && !g.quiet && e.type !== 'pointercancel') {
+        if (g.hit && this.toque(p.x0, p.y0, p.type, g.hit)) this.releaseDrag(true);
+        else this.tapDrag(fl);
+      }
       else this.releaseDrag(e.type === 'pointercancel', p.vx);
       this.gesture = null;
       return;
@@ -437,6 +444,10 @@ export class Gestures {
     this.app.clearPeek();
     const spot = this.tool === 'text' && this.hitPage(x, y);
     if (spot) return this.texting.edit(spot.page, spot.u, spot.v);
+    if (this.toque(x, y, type)) {
+      this.lastTap = { t: 0, x: 0, y: 0 };
+      return;
+    }
     const now = at || performance.now();
     // Twice on the text: closer, or back. The first tap has been answered already (nobody waits for a page to turn), so
     // the second takes that back. In the outer margins every tap turns, however fast they come; and so it does while
@@ -489,6 +500,11 @@ export class Gestures {
       this.app.canvas.style.cursor = 'pointer';
       return;
     }
+    if (this.porCima(x, y)) {
+      h.target = 0;
+      this.app.canvas.style.cursor = 'pointer';
+      return;
+    }
     if (this.tool || this.flights.length || this.fan || (this.solo ? this.zoomed : this.near)) {
       h.target = 0;
     } else {
@@ -536,7 +552,7 @@ export class Gestures {
     this.wheelAcc = (this.wheelAcc || 0) + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
     clearTimeout(this.wheelReset);
     this.wheelReset = setTimeout(() => (this.wheelAcc = 0), 200);
-    if (now - (this.wheelLast || 0) < 380) return;
+    if (now - (this.wheelLast || 0) < 380 / (this.pressa * 1.4 - 0.4)) return;
     if (this.wheelAcc > 50) {
       this.wheelAcc = 0;
       this.wheelLast = now;

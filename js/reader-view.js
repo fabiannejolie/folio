@@ -78,7 +78,7 @@ export class View {
     if (app.height > 1.05 * app.width)
       for (let i = 0; i < 6; i++) {
         const p = this.pageAt(1, z);
-        up = this.flagsUp ? (FLAG.H - FLAG.STUCK + 0.15) * (d.Hc / 22.6) * p.cm : 0;
+        up = this.flagsUp ? (FLAG.H + 0.15) * (d.Hc / 22.6) * p.cm : 0;
         z *= Math.min(W / p.w, (H - up) / p.h);
       }
     this.alone = z > WORTH ? Math.min(z, 4) : 0;
@@ -172,6 +172,32 @@ export class View {
     else if (was) this.comeTo(dir, side, was, true);
     else this.home();
     this.looked();
+  }
+
+  /** Zoomed in so far that you see one page of the two: which side the other lies on (0 left, 1 right); else null. */
+  get outroLado() {
+    if (this.phase !== 'reading' || !this.zoomed || this.flights.length || this.fan) return null;
+    const side = this.panTarget.x > 0 ? 1 : 0;
+    if (this.pageAt(side, this.zoomTarget).w < 0.62 * this.app.width) return null;
+    const { left, right } = this.spreadPages();
+    return (side ? left : right) ? 1 - side : null;
+  }
+
+  /** Over to that other page: to where you were on it, or to its top. */
+  outraPagina() {
+    const side = this.outroLado;
+    if (side == null) return false;
+    this.dropPicked();
+    const l = this.cameFrom;
+    this.cameFrom = this.spot();
+    if (this.alone) {
+      this.side = side;
+      this.setRest();
+    }
+    if (l && l.s === this.s && l.side === side) this.toSpot(l);
+    else this.arrive(1, side);
+    this.looked();
+    return true;
   }
 
   /** (the bar's number, your place) */
@@ -396,6 +422,7 @@ export class View {
 
   /** Every frame, before the view moves on: with one page, it goes along with the leaf. */
   steer() {
+    this.app.ui.mostraOutra(this.outroLado);
     const fl = this.riding;
     if (!fl) return;
     if (!this.flights.includes(fl) || this.zoomed || !this.solo) {

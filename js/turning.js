@@ -10,7 +10,9 @@ import { Jump, jumpTime } from './jump.js';
 import { Leaf } from './leaf.js';
 
 const TURN = 0.82; // s: a page turned by a tap
-const MOST = 4; // leaves in the air at once from quick taps or swipes
+const MOST = 4; // leaves in the air at once from quick taps or swipes (até o dobro no embalo)
+// Várias páginas seguidas: a cada uma as folhas vão mais depressa, até `mais` vezes a mais; parou, voltam ao seu passo
+const EMBALO = { junto: 620, cheio: 9, mais: 2.6 }; // ms entre duas viradas; quantas até a pressa toda
 const APART = 0.055; // s: a leaf sets off this long after the one before, or the two would lie in one another
 
 // Corner peel: where you take hold of a leaf decides how it lifts.
@@ -23,8 +25,8 @@ const APART = 0.055; // s: a leaf sets off this long after the one before, or th
 //  - The point you hold stays under your finger. Held near the spine, the bend is softer (span up to ×2.2).
 const PEEL = {
   tilt: 0.55, // rad, the fold's tilt at a corner
-  tiltMax: 0.65, // with the drag's direction added
-  turn: 0.45, // how much of the drag's direction goes into the tilt
+  tiltMax: 0.78, // with the drag's direction added
+  turn: 0.55, // how much of the drag's direction goes into the tilt
   depth: 2.2, // cm from the finger back to the fold, pressed
   lift: 0.42, // rad: the farthest point of a pressed leaf lifts this far
   hover: 0.55, // a hover lifts this much of a press
@@ -56,6 +58,27 @@ const FLUTTER = 0.045;
 // them fly on and does what a tap does.
 const CATCH = { brake: 0.05, resume: 0.08, delay: 0.06, hold: 0.2, blend: 0.25 };
 
+// A folha na mão tem peso: puxada depressa, a beira vai na frente e o meio dela fica para trás; parada, balança e
+// assenta. A mão que sobe ou desce torce-a, e quanto mais depressa anda, mais ela se enrola. Três molas (bend.js diz o
+// que cada uma dobra), movidas pela velocidade da mão em páginas por segundo.
+const MAO = {
+  bend: [0.15, 0.62, 15, 0.27], // rad por página/s, no máximo; a mola: rad/s, amortecimento
+  twist: [0.2, 0.42, 12.5, 0.3],
+  curl: [0.2, 0.55, 14, 0.42],
+  liso: 0.05, // s: a mão não treme
+};
+const mola = () => ({ x: 0, v: 0 });
+/** Uma mola levada a `goal`, dt adiante. */
+function puxar(m, goal, w, z, dt) {
+  const n = Math.max(1, Math.ceil(dt * 240));
+  const h = dt / n;
+  for (let i = 0; i < n; i++) {
+    m.v += (w * w * (goal - m.x) - 2 * z * w * m.v) * h;
+    m.x += m.v * h;
+  }
+  if (goal === 0 && Math.abs(m.x) < 4e-4 && Math.abs(m.v) < 4e-3) m.x = m.v = 0;
+}
+
 /** The fold's tilt for a grab at height gv (−½ bottom … ½ top). */
 const grabTilt = (gv) => PEEL.tilt * Math.sign(gv) * smoothstep(0.12, 0.5, Math.abs(gv));
 
@@ -84,6 +107,7 @@ function peelCurl(out, d, gu, gv, angle, lift, spanMul) {
   return out;
 }
 const _peel = {};
+const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class Turning {
   // =============================================================== the leaves you can see
@@ -231,10 +255,14 @@ export class Turning {
   turnOne(dir) {
     if (!this.canTurn()) return false;
     if (this.flights.some((f) => f.dir !== dir || !this.flightCompletes(f))) return false;
+    const now = performance.now();
+    this.seguidas = dir === this.viradaDir && now - (this.viradaEm || 0) < EMBALO.junto ? Math.min(EMBALO.cheio, this.seguidas + 1) : 0;
+    this.viradaDir = dir;
+    this.viradaEm = now;
     const n = this.flights.length;
     const k = dir > 0 ? this.s + n : this.s - 1 - n;
     const end = k < 0 || k >= this.d.leaves;
-    if (end || n >= MOST) {
+    if (end || n >= MOST + Math.round((MOST * this.seguidas) / EMBALO.cheio)) {
       if (end) this.app.ui.nudge(dir > 0 ? 'end' : 'start');
       return false;
     }
@@ -354,6 +382,12 @@ export class Turning {
   }
 
   /** Everything in the air, dt further on. Returns true while something moves. */
+  /** Quantas vezes mais depressa viram as folhas agora. */
+  get pressa() {
+    if (!this.seguidas || performance.now() - this.viradaEm > EMBALO.junto) return 1;
+    return 1 + EMBALO.mais * Math.pow(this.seguidas / EMBALO.cheio, 0.8);
+  }
+
   updateFlights(dt) {
     if (this.fan) {
       this.moveBlock(dt);
@@ -369,11 +403,12 @@ export class Turning {
       if (held >= CATCH.hold) this.grabCaught(g);
     }
     if (!this.flights.length) return false;
-    const { flex, phys } = this;
+    const { flex, phys, pressa } = this;
     for (const fl of this.flights) {
+      const pace = fl.brake ? 0 : fl.mode === 'auto' ? pressa : 1;
       // a caught leaf's brake: its own time slows
-      fl.speed += ((fl.brake ? 0 : 1) - fl.speed) * (1 - Math.exp(-dt / (fl.brake ? CATCH.brake : CATCH.resume)));
-      if (fl.speed > 0.999 && !fl.brake) fl.speed = 1;
+      fl.speed += (pace - fl.speed) * (1 - Math.exp(-dt / (fl.brake ? CATCH.brake : CATCH.resume)));
+      if (!fl.brake && Math.abs(fl.speed - pace) < 0.001) fl.speed = pace;
       const d = dt * fl.speed;
       let held = null; // the edge's held shape (null: free)
       if (fl.mode === 'fan') {
@@ -399,12 +434,16 @@ export class Turning {
         if (tau < TIP.release) held = fl.bend;
       } else if (fl.mode === 'drag') {
         fl.t = smoothDamp(fl.t, fl.target, fl.tv, 0.07, dt);
+        const M = this.peso(fl, dt, true);
         if (fl.peel) this.peelFlight(fl, dt);
         else {
           const reach = Math.max(fl.reachMin || 0, smoothstep(0, this.d.Wp * 0.3, fl.dragDist));
           fl.curl.amount = 6.2 * Math.pow(flex, 0.7) * reach * (0.35 + 0.65 * (1 - Math.abs(2 * fl.t - 1)));
         }
-        fl.bend = fl.dir * 0.35 * Math.sin(Math.PI * fl.t);
+        const solta = 0.3 + 0.7 * Math.sin(Math.PI * fl.t); // (rente à pilha não há para onde dobrar)
+        fl.curl.amount *= 1 + M.curl.x;
+        fl.curl.angle += M.twist.x * smoothstep(0, this.d.Wp * 0.25, fl.dragDist);
+        fl.bend = fl.dir * (0.35 * Math.sin(Math.PI * fl.t) + M.bend.x * solta);
         if (fl.caught) {
           // caught in the air: from its flying shape into the hand's over a quarter second
           const c = fl.caught;
@@ -417,7 +456,12 @@ export class Turning {
         fl.done = false;
       } else {
         fl.t = smoothDamp(fl.t, fl.goal, fl.tv, 0.14 * clamp(Math.pow(phys.airy, 0.25), 0.8, 1.25), d);
-        fl.curl.amount *= Math.exp(-d * 7);
+        fl.curl.amount *= Math.exp(-d * 5.5);
+        if (fl.mao) {
+          // (a torção que a mão deu desfaz-se no ar)
+          const era = fl.mao.twist.x;
+          fl.curl.angle += this.peso(fl, d, false).twist.x - era;
+        }
         fl.bend = clamp(-fl.tv.v * 0.25, -0.9, 0.9) * Math.sin(Math.PI * fl.t);
         fl.done = Math.abs(fl.t - fl.goal) < 0.0015 && fl.curl.amount < 0.02;
         if (fl.done) fl.t = fl.goal;
@@ -428,7 +472,7 @@ export class Turning {
       if (fl.done) {
         // landed: wait (briefly) for the edge to come to rest on the stack
         T.over += dt;
-        fl.done = (Math.abs(T.b) < 0.01 && Math.abs(T.bv) < 0.3) || T.over > 0.35;
+        fl.done = (Math.abs(T.b) < 0.01 && Math.abs(T.bv) < 0.3) || T.over > 0.35 / (pressa * pressa);
       }
     }
     // (a leaf held still is still: nothing is drawn again until the hand moves)
@@ -440,6 +484,29 @@ export class Turning {
     });
     this.finishFlights(false);
     return !still;
+  }
+
+  /** O que a velocidade da mão faz à folha (MAO). */
+  peso(fl, dt, segura) {
+    const M = (fl.mao ||= { x: fl.hx, y: fl.hy, vx: 0, vy: 0, bend: mola(), twist: mola(), curl: mola() });
+    if (dt <= 0 || calmo()) return M;
+    const { d, phys, flex } = this;
+    const k = 1 - Math.exp(-dt / MAO.liso);
+    const vx = segura && M.x != null ? (-fl.dir * (fl.hx - M.x)) / d.Wp / dt : 0;
+    const vy = segura && M.y != null ? (fl.hy - M.y) / d.Hp / dt : 0;
+    M.x = fl.hx;
+    M.y = fl.hy;
+    M.vx += (vx - M.vx) * k;
+    M.vy += (vy - M.vy) * k;
+    if (Math.hypot(M.vx, M.vy) < 0.004) M.vx = M.vy = 0;
+    // papel mole atrasa-se mais, papel teso volta mais depressa
+    const mole = clamp(Math.pow(phys.sag, 0.4) * Math.pow(flex, 0.3), 0.6, 1.6);
+    const teso = clamp(phys.ring, 0.7, 1.4);
+    const vai = (m, v, [a, max, w, z]) => puxar(m, max * mole * Math.tanh((a * v) / max), w * teso, z, dt);
+    vai(M.bend, M.vx, MAO.bend);
+    vai(M.twist, -M.vy, MAO.twist);
+    vai(M.curl, Math.hypot(M.vx, 0.6 * M.vy), MAO.curl);
+    return M;
   }
 
   /**
@@ -560,6 +627,8 @@ export class Turning {
     fl.target = Math.acos(clamp((bp.x + fl.offset) / fl.reachR, -1, 1)) / Math.PI;
     fl.dragDist = Math.abs(bp.x - fl.x0);
     fl.pulled = (fl.x0 - bp.x) * fl.dir;
+    fl.hx = bp.x;
+    fl.hy = bp.y;
     if (fl.peel) {
       fl.peel.dx = bp.x - fl.peel.gx;
       fl.peel.dy = bp.y - fl.peel.gy;
@@ -581,7 +650,7 @@ export class Turning {
     if (complete) this.turning(fl);
     if (complete) this.app.lighting.gust(fl.dir, 0.55 + Math.min(0.6, Math.abs(flick) / 2500));
     // carry some of the hand's speed into the fall
-    fl.tv.v += clamp(-vx / 2500, -1.5, 1.5);
+    fl.tv.v += clamp(-vx / 1900, -2.4, 2.4);
     this.app.invalidate();
   }
 

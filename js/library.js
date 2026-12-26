@@ -1,15 +1,19 @@
 // Import PDFs into the library (texts and EPUBs too, made into books first: textbook.js) and export them back out with
 // annotations flattened in.
 
+import { tr } from './i18n.js';
+import { ESCAN_V, comoLivro, daDireita, examinar, partes } from './escan.js';
 import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
 import { chooseLook } from './textures.js';
+import { estreiaDoLivro } from './paper.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
 import { drawText, handReady } from './handtext.js';
-import { fromFor, realPage, startOf } from './leaves.js';
-import { readsLeft, turnAround } from './turned.js';
+import { fromFor, leavesOf, realPage, startOf } from './leaves.js';
+import { NUMS } from './words.js';
 import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
+import { telaGerada } from './capas.js';
 import { coverOf, isText, newChoice, printOf, saidOf, typeset } from './textbook.js';
 
 export function newId() {
@@ -66,11 +70,15 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
         if (byPrint.has(fp)) already.push({ meta: await cameFrom(byPrint.get(fp), about), file });
         continue;
       }
+      let escan = await examinar(doc, renderPageToCanvas).catch((e) => (console.warn(tr('scan'), e), null));
+      const avesso = !!(about && about.rtl) || (await daDireita(doc).catch(() => false));
+      if (avesso) escan = { v: ESCAN_V, limpa: false, dupla: null, ...escan, avesso };
+      if (escan) doc = comoLivro(doc, escan);
       const m = await readMeta(doc, file.name);
       if (about && about.sure) Object.assign(m, { title: about.title || m.title, author: about.author || m.author });
       const outline = await readOutline(doc);
       const coverW = 1024;
-      const cover = await renderPageToCanvas(doc, 1, coverW, Math.round(coverW / m.coverAspect));
+      const cover = await renderPageToCanvas(doc, avesso ? doc.numPages : 1, coverW, Math.round(coverW / m.coverAspect));
       const analysis = await judgeCover(cover, doc);
       const coverBlob = await canvasToBlob(cover, 'image/jpeg', 0.86);
       cover.width = cover.height = 1;
@@ -92,18 +100,21 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
         bookmarks: [],
         outline: outline.slice(0, 400),
         fingerprint: fp,
+        escanV: ESCAN_V,
+        ...(escan && { escan }),
         ...(about && { source: about.source }),
         look,
+        estreia: estreiaDoLivro(fp),
         coverV: COVER_V,
         shelf,
         shelfName,
         section: (shelf && sectionFor && sectionFor(file)) || null,
         ...(order != null ? { order: order + i } : {}),
       };
-      if (analysis.text) meta.cut = 1; // (should you want it on the outside, it is still there to read)
+      if (avesso) Object.assign(meta, { rtl: true, cut: 1, spread: leavesOf(m.pages), nums: { v: NUMS, labels: await doc.getPageLabels() } });
+      else if (analysis.text) meta.cut = 1; // (should you want it on the outside, it is still there to read)
       else if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
-      if ((about && about.rtl) || (await readsLeft(doc))) turnAround(meta);
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
       known.add(fp);
       added.push(meta);
@@ -131,7 +142,7 @@ async function cameFrom(meta, about) {
 const isPdf = (f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
 
 /** A text or an EPUB becomes a book: → { meta, pdf, cover (Blobs), made (what it is kept with) }. */
-async function makeBook(file, buf, fingerprint, step) {
+export async function makeBook(file, buf, fingerprint, step) {
   const choice = newChoice();
   const src = new Blob([buf], { type: /\.epub$/i.test(file.name) ? 'application/epub+zip' : 'text/plain' });
   const made = await typeset({ key: fingerprint, file: { name: file.name, bytes: buf }, choice, cover: true }, step);
@@ -142,7 +153,8 @@ async function makeBook(file, buf, fingerprint, step) {
     const id = newId();
     const title = made.about.title || m.title;
     // its own cover, or its title page for want of one (the board is stamped then)
-    const own = await coverOf(made);
+    let own = await coverOf(made);
+    if (own && telaGerada(own)) own = null; // (Gutenberg's stand-in, a pattern: the binding is stamped instead)
     const inner = made.rtl ? made.pages : Math.min(made.pages, made.front > 2 ? 3 : 1);
     const cover = own || (await renderPageToCanvas(doc, inner, 1024, Math.round(1024 / m.aspect)));
     const analysis = analyseCover(cover);
@@ -164,7 +176,9 @@ async function makeBook(file, buf, fingerprint, step) {
       outline: (await readOutline(doc)).slice(0, 400),
       fingerprint,
       look: chooseLook(id, title, { ...analysis, designed: !!own }),
+      estreia: estreiaDoLivro(fingerprint),
       coverV: COVER_V,
+      capaV: 1,
       cut: 1, // (its cover is a picture of its own: every page is inside)
       // (nothing to measure on its pages: they are white, their margins wide enough)
       pageTone: '#ffffff',
@@ -239,19 +253,19 @@ export async function filesFromDrop(items) {
 }
 
 /** Map a point in the book's page box (u across, v down) to PDF user space for this page. */
-function boxToPdf(u, v, page, boxAspect) {
+function boxToPdf(u, v, page, boxAspect, { x0 = 0, w = 1 } = {}) {
   const crop = page.getCropBox();
   const rot = ((page.getRotation().angle % 360) + 360) % 360;
   // size of the page as displayed (rotation applied)
   const vw = rot % 180 === 0 ? crop.width : crop.height;
   const vh = rot % 180 === 0 ? crop.height : crop.width;
   // the page was fitted (letterboxed) into the box when rendered
-  const pageAspect = vw / vh;
+  const pageAspect = (w * vw) / vh;
   let fw = 1;
   let fh = 1;
   if (pageAspect > boxAspect) fh = boxAspect / pageAspect;
   else fw = pageAspect / boxAspect;
-  const pu = (u - (1 - fw) / 2) / fw;
+  const pu = x0 + (w * (u - (1 - fw) / 2)) / fw;
   const pv = (v - (1 - fh) / 2) / fh;
   let X;
   let Y;
@@ -272,7 +286,26 @@ function boxToPdf(u, v, page, boxAspect) {
       X = crop.x + pu * crop.width;
       Y = crop.y + crop.height - pv * crop.height;
   }
-  return { X, Y, boxW: vw / fw };
+  return { X, Y, boxW: (w * vw) / fw };
+}
+
+/** Every page as it looks, on a sheet of its own size. */
+async function emFotos(PDFDocument, bytes) {
+  const doc = await openPdf(bytes.slice(0));
+  try {
+    const out = await PDFDocument.create();
+    for (let n = 1; n <= doc.numPages; n++) {
+      const { width, height } = (await doc.getPage(n)).getViewport({ scale: 1 });
+      const k = Math.min(2.6, 2600 / Math.max(width, height)); // (some 190 dots an inch)
+      const c = await renderPageToCanvas(doc, n, Math.round(width * k), Math.round(height * k));
+      const jpg = await out.embedJpg(await (await canvasToBlob(c, 'image/jpeg', 0.86)).arrayBuffer());
+      c.width = c.height = 1;
+      out.addPage([width, height]).drawImage(jpg, { x: 0, y: 0, width, height });
+    }
+    return out;
+  } finally {
+    doc.destroy();
+  }
 }
 
 /**
@@ -302,21 +335,26 @@ async function textPicture(s, W, H) {
 export async function exportAnnotated(meta) {
   const { PDFDocument, PDFName, ReadingDirection, rgb, radians, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
   const blob = await store.getFile(meta.id);
-  if (!blob) throw new Error('The PDF file is missing.');
+  if (!blob) throw new Error(tr('The PDF file is missing.'));
   const bytes = await blob.arrayBuffer();
   const marks = await store.getMarks(meta.id);
   const d = bookDims(meta.pages, meta.aspect);
   const boxAspect = d.Wp / d.Hp;
-  const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+  let pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+  // (a protected PDF can be read here but not written anew: its pages go in as pictures)
+  const fotos = pdf.isEncrypted;
+  if (fotos) pdf = await emFotos(PDFDocument, bytes);
   let count = 0;
+  const { dupla, avesso } = meta.escan || {};
+  const P = partes(dupla, pdf.getPageCount(), avesso); // (duas páginas do livro numa do PDF: escan.js)
   for (const [pageNum, strokes] of marks) {
-    const own = realPage(meta, pageNum);
-    if (own < 1 || own > pdf.getPageCount()) continue;
-    const page = pdf.getPage(own - 1);
+    const part = P[realPage(meta, pageNum) - 1];
+    if (!part || part.vazia) continue;
+    const page = pdf.getPage(part.de - 1);
     // page box (u across, v down) → PDF user space is a similarity: fix it from three points
-    const o = boxToPdf(0, 0, page, boxAspect);
-    const ex = boxToPdf(1, 0, page, boxAspect);
-    const ey = boxToPdf(0, 1, page, boxAspect);
+    const o = boxToPdf(0, 0, page, boxAspect, part);
+    const ex = boxToPdf(1, 0, page, boxAspect, part);
+    const ey = boxToPdf(0, 1, page, boxAspect, part);
     const W = o.boxW; // the stroke outlines are built in points, so their curves keep their detail
     const H = W / boxAspect;
     for (const s of strokes) {
@@ -354,7 +392,7 @@ export async function exportAnnotated(meta) {
     }
   }
   if (meta.turned) pdf.catalog.getOrCreateViewerPreferences().setReadingDirection(ReadingDirection.R2L);
-  else if (meta.rtl) {
+  else if (meta.rtl && !avesso) {
     // (here its last page lies first, as in the hand; elsewhere it's read from page 1)
     const all = pdf.getPages();
     for (let i = all.length - 1; i >= 0; i--) pdf.removePage(i);
@@ -364,5 +402,5 @@ export async function exportAnnotated(meta) {
   }
   const out = await pdf.save();
   const base = (meta.fileName || meta.title || 'book').replace(/\.(?:pdf|epub|txt|text|md|markdown)$/i, '');
-  return { blob: new Blob([out], { type: 'application/pdf' }), name: count || !meta.text ? `${base} (annotated).pdf` : `${base}.pdf`, count };
+  return { blob: new Blob([out], { type: 'application/pdf' }), name: count || !meta.text ? tr('{0} (annotated).pdf', base) : `${base}.pdf`, count, fotos };
 }

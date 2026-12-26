@@ -12,26 +12,27 @@
 // nib rectangles for a chisel) filled once with the nonzero rule — so a stroke never darkens where it
 // overlaps itself, and the very same outlines go into the exported PDF.
 
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import * as store from './store.js';
 import { drawText, handReady, hitText, shifted } from './handtext.js';
 
 // ------------------------------------------------------------------ inks & settings
 export const PEN_COLORS = [
-  { id: 'ink', rgb: [30, 28, 52], name: 'Blue-black' },
-  { id: 'black', rgb: [24, 23, 22], name: 'Black' },
-  { id: 'red', rgb: [172, 36, 34], name: 'Red' },
-  { id: 'blue', rgb: [28, 68, 168], name: 'Blue' },
-  { id: 'green', rgb: [26, 104, 70], name: 'Green' },
+  { id: 'ink', rgb: [30, 28, 52], name: tr('Blue-black') },
+  { id: 'black', rgb: [24, 23, 22], name: tr('Black') },
+  { id: 'red', rgb: [172, 36, 34], name: tr('Red') },
+  { id: 'blue', rgb: [28, 68, 168], name: tr('Blue') },
+  { id: 'green', rgb: [26, 104, 70], name: tr('Green') },
 ];
 // alpha is per colour: under multiply a pale yellow needs more ink than a pink to read the same
 export const MARKER_COLORS = [
-  { id: 'yellow', rgb: [255, 240, 130], a: 0.8, ui: '#f4e400', name: 'Yellow' },
-  { id: 'pink', rgb: [255, 150, 200], a: 0.48, ui: '#ff5fa8', name: 'Pink' },
-  { id: 'green', rgb: [176, 238, 142], a: 0.62, ui: '#5fd35a', name: 'Green' },
-  { id: 'blue', rgb: [150, 208, 255], a: 0.55, ui: '#3fa9f5', name: 'Blue' },
-  { id: 'orange', rgb: [255, 186, 104], a: 0.6, ui: '#ff9a2e', name: 'Orange' },
-  { id: 'violet', rgb: [208, 176, 255], a: 0.55, ui: '#a77bff', name: 'Violet' },
+  { id: 'yellow', rgb: [255, 240, 130], a: 0.8, ui: '#f4e400', name: tr('Yellow') },
+  { id: 'pink', rgb: [255, 150, 200], a: 0.48, ui: '#ff5fa8', name: tr('Pink') },
+  { id: 'green', rgb: [176, 238, 142], a: 0.62, ui: '#5fd35a', name: tr('Green') },
+  { id: 'blue', rgb: [150, 208, 255], a: 0.55, ui: '#3fa9f5', name: tr('Blue') },
+  { id: 'orange', rgb: [255, 186, 104], a: 0.6, ui: '#ff9a2e', name: tr('Orange') },
+  { id: 'violet', rgb: [208, 176, 255], a: 0.55, ui: '#a77bff', name: tr('Violet') },
 ];
 
 // legacy look of strokes saved without their own colour
@@ -48,16 +49,16 @@ export const INKS = {
  * broader. Measured against a printed page: 2H about L* 85, HB about 73, 2B about 66, 4B about 56.
  */
 export const PENCIL_GRADES = [
-  { id: '2H', rgb: [76, 78, 84], a: 0.86, w: 1.6, cov: 0.58, name: '2H, hard and pale' },
+  { id: '2H', rgb: [76, 78, 84], a: 0.86, w: 1.6, cov: 0.58, name: tr('2H, hard and pale') },
   { id: 'HB', rgb: [48, 48, 52], a: 0.92, w: 1.9, cov: 0.74, name: 'HB' },
   { id: '2B', rgb: [40, 40, 43], a: 0.94, w: 2.3, cov: 0.82, name: '2B' },
-  { id: '4B', rgb: [30, 30, 33], a: 0.96, w: 2.8, cov: 0.9, name: '4B, soft and dark' },
+  { id: '4B', rgb: [30, 30, 33], a: 0.96, w: 2.8, cov: 0.9, name: tr('4B, soft and dark') },
 ];
 // graphite takes its grey from the lead; the editor's red and blue pencils are waxier and a touch lighter
 export const PENCIL_COLORS = [
-  { id: 'graphite', rgb: null, ui: '#5a5b60', name: 'Graphite' },
-  { id: 'red', rgb: [184, 50, 44], a: 0.9, name: 'Red' },
-  { id: 'blue', rgb: [44, 84, 170], a: 0.9, name: 'Blue' },
+  { id: 'graphite', rgb: null, ui: '#5a5b60', name: tr('Graphite') },
+  { id: 'red', rgb: [184, 50, 44], a: 0.9, name: tr('Red') },
+  { id: 'blue', rgb: [44, 84, 170], a: 0.9, name: tr('Blue') },
 ];
 
 export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker', text: 'text' };
@@ -207,6 +208,7 @@ export class InkLayer {
     this.layers = new Map(); // page → { canvas, ctx, base, bctx, tex, dirty, baseDirty }; base: the marks without the one being written
     this.fine = new Set(); // the pages drawn finer
     this.finds = new Map(); // page → what a search found there: [{ x0, x1, y0, y1, on }] (words.js)
+    this.realces = new Map(); // page → a frase que se ouve, notas, links: [{ x0, x1, y0, y1, cor }] (realces.js)
     this.over = null; // what is picked up, or about to be highlighted: { page, wash: [boxes], ends, strokes, box }
     this.undoStack = [];
     this.redoStack = [];
@@ -247,7 +249,7 @@ export class InkLayer {
   texture(page) {
     const strokes = this.marks.get(page);
     const live = this.live && this.live.page === page;
-    if ((!strokes || !strokes.length) && !live && !this.finds.has(page) && !(this.over && this.over.page === page)) {
+    if ((!strokes || !strokes.length) && !live && !this.finds.has(page) && !this.realces.has(page) && !(this.over && this.over.page === page)) {
       const l = this.layers.get(page);
       if (l) {
         l.tex.dispose();
@@ -427,6 +429,7 @@ export class InkLayer {
     const all = (x) => {
       x.clearRect(0, 0, W, H);
       drawFinds(x, this.finds.get(page), W, H);
+      drawRealces(x, this.realces.get(page), W, H);
       for (const s of this.marks.get(page) || []) if (s !== this.lifted) drawStroke(x, s, W, H);
     };
     if (l.base) {
@@ -462,6 +465,13 @@ export class InkLayer {
     const say = (f) => (f ? f.map((b) => `${b.x0.toFixed(4)},${b.y0.toFixed(4)},${b.on ? 1 : 0}`).join('|') : '');
     this.finds = finds;
     for (const page of new Set([...was.keys(), ...finds.keys()])) if (say(was.get(page)) !== say(finds.get(page))) this.invalidate(page);
+  }
+
+  setRealces(realces) {
+    const was = this.realces;
+    const say = (f) => (f ? f.map((b) => `${b.x0.toFixed(4)},${b.x1.toFixed(4)},${b.y0.toFixed(4)},${b.cor}`).join('|') : '');
+    this.realces = realces;
+    for (const page of new Set([...was.keys(), ...realces.keys()])) if (say(was.get(page)) !== say(realces.get(page))) this.invalidate(page);
   }
 
   /** What lies over a page's marks for now: { page, wash, ends, strokes }, or null. Only where it changed is redrawn. */
@@ -758,6 +768,47 @@ function drawFinds(ctx, finds, W, H) {
     ctx.fillStyle = f.on ? FOUND : FIND;
     ctx.beginPath();
     ctx.roundRect(f.x0 * W - 0.12 * h, f.y0 * H - 0.03 * h, (f.x1 - f.x0) * W + 0.24 * h, h * 1.06, 0.2 * h);
+    ctx.fill();
+  }
+}
+
+const COR = { dic: 'rgba(150, 40, 48, 0.24)', voz: 'rgba(255, 190, 70, 0.5)', sob: 'rgba(120, 104, 78, 0.16)', elo: 'rgba(60, 110, 200, 0.2)', nota: 'rgba(196, 92, 40, 0.95)', qr: 'rgba(60, 110, 200, 0.55)' };
+function drawRealces(ctx, list, W, H) {
+  if (!list) return;
+  for (const f of list) {
+    const [x, y, w, h] = [f.x0 * W, f.y0 * H, (f.x1 - f.x0) * W, (f.y1 - f.y0) * H];
+    if (f.cor === 'nota' || f.cor === 'nota-fim') {
+      // (um fio pontilhado sob as palavras, e no fim uma folhinha)
+      ctx.strokeStyle = ctx.fillStyle = COR.nota;
+      ctx.lineWidth = Math.max(1.6, 0.075 * h);
+      ctx.lineCap = 'round';
+      ctx.setLineDash([0.01, 0.2 * h]);
+      ctx.beginPath();
+      ctx.moveTo(x, y + 1.04 * h);
+      ctx.lineTo(x + w, y + 1.04 * h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (f.cor === 'nota-fim') {
+        const s = 0.42 * h;
+        ctx.beginPath();
+        ctx.roundRect(x + w + 0.12 * h, y + 0.02 * h, s, s, [0.08 * h, 0.08 * h, 0.08 * h, 0.01 * h]);
+        ctx.fill();
+      }
+      continue;
+    }
+    if (f.cor === 'qr' || f.cor === 'qr-sob') {
+      const m = 0.05 * w;
+      ctx.beginPath();
+      ctx.roundRect(x - m, y - m, w + 2 * m, h + 2 * m, 0.07 * w);
+      ctx.strokeStyle = COR.qr;
+      ctx.lineWidth = Math.max(2, 0.018 * w);
+      ctx.stroke();
+      if (f.cor === 'qr-sob') (ctx.fillStyle = COR.elo), ctx.fill();
+      continue;
+    }
+    ctx.fillStyle = COR[f.cor];
+    ctx.beginPath();
+    ctx.roundRect(x - 0.12 * h, y - 0.03 * h, w + 0.24 * h, h * 1.06, 0.2 * h);
     ctx.fill();
   }
 }

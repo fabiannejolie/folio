@@ -5,6 +5,7 @@
 // their 3D models when the arrangement changes and glide to their new places. A book can be lifted (press and
 // hold) and carried along its row to a new place.
 
+import { tr } from './i18n.js';
 import * as THREE from 'three';
 import { ageBookMaterials, BookModel, bookDims, makeBookMaterials, restyleBookMaterials, SHELF_SCALE } from './book3d.js';
 import { makeSkin, setBindingArt } from './binding.js';
@@ -16,6 +17,8 @@ import { coverArt, spineArt } from './stamping.js';
 import { makeLabel, makePlank, labelText, PLANK_T } from './shelfdeco.js';
 import { fromOf, leavesOf } from './leaves.js';
 import { flagsOf, shelfFlagMesh, flagScreenBox, pickBox } from './markers.js';
+import { applyPaper } from './paper.js';
+import { estado, materialMarcador, papelDe } from './papelavulso.js';
 
 import { clamp, smoothDamp, smoothstep } from './anim.js';
 import * as store from './store.js';
@@ -344,6 +347,7 @@ export class Shelf {
     if (pr.wear > 0 || pr.settings.age > 0) this.app.shared.paper.years.scuff();
     ageBookMaterials(e.mats, pr, seed, e.d);
     e.model.setHurt({ wear: pr.wear, seed });
+    if (e.papel) this.papelMarcador(e, pr);
     this.app.invalidate();
   }
 
@@ -352,11 +356,11 @@ export class Shelf {
   syncMarkers(e) {
     if (!e.model) return; // (its flags come with it, when it's built)
     const flags = flagsOf(e.meta);
-    const sig = `${e.liftedFlag || ''}|${flags.map((f) => f.key + f.u.toFixed(3)).join(',')}`;
+    const sig = `${e.liftedFlag || ''}|${flags.map((f) => f.key + f.tone + f.u.toFixed(3)).join(',')}`;
     if (e.marks && e.marks.sig === sig) return;
     this.clearMarkers(e);
     const marks = { sig, flags, flagMesh: null, items: [] };
-    const fm = shelfFlagMesh(e.d, flags, e.liftedFlag || null);
+    const fm = shelfFlagMesh(e.d, flags, e.liftedFlag || null, flags.length ? this.papelMarcador(e) : null);
     if (fm) {
       marks.flagMesh = fm.mesh;
       marks.items = fm.items;
@@ -364,6 +368,21 @@ export class Shelf {
     }
     e.marks = marks;
     this.app.invalidate();
+  }
+
+  /** O papel dos marcadores de um livro: o mesmo das páginas dele. */
+  papelMarcador(e, pr = this.app.paperFor(e.meta)) {
+    const { paper } = this.app.shared;
+    if (!e.papel) {
+      const u = papelDe(paper, pr, e.d.Wp, e.d.Hp);
+      e.papel = { u, m: materialMarcador(u) };
+    } else {
+      applyPaper(e.papel.u, pr, e.d.Wp, e.d.Hp);
+      estado(pr, e.papel.u);
+    }
+    // (a imagem da pele é a do livro que se leu por último; de longe basta a cor)
+    e.papel.u.skinK.value.set(0, 0, 0, 0);
+    return e.papel.m;
   }
 
   clearMarkers(e) {
@@ -391,7 +410,7 @@ export class Shelf {
     const mw = new THREE.Matrix4();
     // only what shows above the boards: a tap on the cover is a tap on the book
     const above = (e.d.Hc - e.d.Hp) / 2 + 0.05;
-    return e.marks.items.map((it) => ({ flag: it.flag, box: flagScreenBox(mw.multiplyMatrices(e.model.group.matrixWorld, it.matrix), app.camera, app.width, app.height, above) }));
+    return e.marks.items.map((it) => ({ flag: it.flag, box: flagScreenBox(mw.multiplyMatrices(e.model.group.matrixWorld, it.matrix), app.camera, app.width, app.height, above, it.flag) }));
   }
 
   /** A flag of the face-out book under a tap: { entry, flag } or null. */
@@ -433,7 +452,7 @@ export class Shelf {
       });
     }
     if (labelled && this.mode === 'case' && row.shelfId) {
-      const m = makeLabel(labelText(row.label) || 'Shelf', LABEL_H * 1.15, { strong: true });
+      const m = makeLabel(labelText(row.label) || tr('Shelf'), LABEL_H * 1.15, { strong: true });
       m.userData.plate = { row };
       this.group.add(m);
       deco.plate = m;

@@ -10,6 +10,7 @@
 
 import { clear as clearPages, drop } from './pagestore.js';
 import { drop as dropText } from './textstore.js';
+import { anotar, esquecer, trazerLivro } from './acervo.js';
 
 const DB_NAME = 'folio-library';
 const DB_VERSION = 1;
@@ -84,7 +85,7 @@ export function putBook(book) {
   return tx(['books'], 'readwrite', (t) => {
     t.objectStore('books').put(book);
     commit(t);
-  });
+  }).then(() => anotar('livro', book.id, book.id));
 }
 
 /** Save several books in one transaction. */
@@ -94,7 +95,7 @@ export function putBooks(books) {
   return tx(['books'], 'readwrite', (t) => {
     const s = t.objectStore('books');
     for (const b of books) s.put(b);
-  });
+  }).then(() => books.forEach((b) => anotar('livro', b.id, b.id)));
 }
 
 /** Save; if the disk is full, let go of what can be made again and try once more. */
@@ -114,9 +115,10 @@ export async function withRoom(save, free) {
 }
 
 /** made: { src, srcName, map }, for a book made here. */
-export function addBook(book, fileBlob, coverBlob, made = null) {
+export async function addBook(book, fileBlob, coverBlob, made = null) {
   saved(book.id);
-  return withRoom(
+  book.fileV = Date.now(); // (outro aparelho sabe por aqui que o arquivo é outro)
+  await withRoom(
     () =>
       tx(['books', 'files', 'covers'], 'readwrite', (t) => {
         t.objectStore('books').put(book);
@@ -125,15 +127,34 @@ export function addBook(book, fileBlob, coverBlob, made = null) {
       }),
     clearPages,
   );
+  await anotar('arquivo', book.id, book.id);
+  await anotar('livro', book.id, book.id);
 }
 
-export function getFile(id) {
-  return tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id))).then((r) => r && r.blob);
+/** here: só se já está neste aparelho. */
+export function getFile(id, here = false) {
+  return (here ? tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id))) : getMade(id)).then((r) => r && r.blob);
 }
 
 /** … with what it was made from, if it was made here. */
-export function getMade(id) {
-  return tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id)));
+export async function getMade(id) {
+  const r = await tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id)));
+  if (r) return r;
+  // (um livro de outro aparelho: o arquivo vem do servidor na primeira vez, e fica)
+  const veio = await trazerLivro(id);
+  if (veio) await tx(['files'], 'readwrite', (t) => void t.objectStore('files').put(veio)).catch(() => {});
+  return veio || undefined;
+}
+
+/** Where the lines of a book stand is kept in typed arrays, which JSON writes as objects without a length: written as lists … */
+export const linhasEmTexto = (x) => JSON.stringify(x, (k, v) => (ArrayBuffer.isView(v) ? Array.from(v) : v));
+/** … and read back as they were, also from what was written before that was known. */
+export function linhasDoTexto(json) {
+  const x = JSON.parse(json);
+  const m = x && x.map ? x.map : x;
+  const nums = (v) => Float32Array.from(Array.isArray(v) ? v : Object.values(v || {}));
+  if (m && m.lines) Object.assign(m, { places: nums(m.places), lines: Array.from(m.lines, nums) });
+  return x;
 }
 
 /** The same book, set anew: its PDF, its places and all its marks (Map(page → strokes), or null: as they are) at once. */
@@ -144,7 +165,8 @@ export async function resetBook(book, fileBlob, made, marks = null, coverBlob = 
   const keys = marks
     ? await tx(['marks'], 'readonly', (t) => reqP(t.objectStore('marks').index('bookId').getAllKeys(IDBKeyRange.only(book.id))))
     : [];
-  return tx(['books', 'files', 'covers', 'marks'], 'readwrite', (t) => {
+  book.fileV = Date.now();
+  await tx(['books', 'files', 'covers', 'marks'], 'readwrite', (t) => {
     t.objectStore('books').put(book);
     t.objectStore('files').put({ id: book.id, blob: fileBlob, ...made });
     if (coverBlob) t.objectStore('covers').put({ id: book.id, blob: coverBlob });
@@ -153,6 +175,15 @@ export async function resetBook(book, fileBlob, made, marks = null, coverBlob = 
     if (marks) for (const [page, strokes] of marks) if (strokes.length) m.put({ key: `${book.id}|${page}`, bookId: book.id, page, strokes });
     commit(t);
   });
+  const now = new Set(marks ? [...marks].filter(([, x]) => x.length).map(([p]) => `${book.id}|${p}`) : []);
+  await anotar('arquivo', book.id, book.id);
+  await anotar('livro', book.id, book.id);
+  for (const k of new Set([...keys, ...now])) await anotar('marca', k, book.id, { apagado: !now.has(k) });
+}
+
+export async function putCover(id, blob) {
+  await tx(['covers'], 'readwrite', (t) => void t.objectStore('covers').put({ id, blob }));
+  await anotar('arquivo', id, id);
 }
 
 /** The same PDF, read from its other end: its places, and its marks for the pages as they are called now. */
@@ -174,19 +205,22 @@ export function getCover(id) {
   return tx(['covers'], 'readonly', (t) => reqP(t.objectStore('covers').get(id))).then((r) => r && r.blob);
 }
 
-export async function deleteBook(id) {
+/** fromAfar: outro aparelho o apagou (o servidor já sabe). */
+export async function deleteBook(id, fromAfar = false) {
   drop(id);
   dropText(id);
   const keys = await tx(['marks'], 'readonly', (t) =>
     reqP(t.objectStore('marks').index('bookId').getAllKeys(IDBKeyRange.only(id))),
   );
-  return tx(['books', 'files', 'covers', 'marks'], 'readwrite', (t) => {
+  await tx(['books', 'files', 'covers', 'marks'], 'readwrite', (t) => {
     t.objectStore('books').delete(id);
     t.objectStore('files').delete(id);
     t.objectStore('covers').delete(id);
     const m = t.objectStore('marks');
     for (const k of keys) m.delete(k);
   });
+  await esquecer(id).catch(() => {});
+  if (!fromAfar) await anotar('livro', id, id, { apagado: true });
 }
 
 export async function getMarks(bookId) {
@@ -206,6 +240,32 @@ export function putMarks(bookId, page, strokes) {
     if (!strokes || !strokes.length) s.delete(key);
     else s.put({ key, bookId, page, strokes });
     commit(t);
+  }).then(() => anotar('marca', key, bookId, { apagado: !strokes || !strokes.length }));
+}
+
+// ------------------------------------------------------------------ para o acervo (acervo.js)
+export const getMarkRow = (key) => tx(['marks'], 'readonly', (t) => reqP(t.objectStore('marks').get(key)));
+export const markKeys = () => tx(['marks'], 'readonly', (t) => reqP(t.objectStore('marks').getAllKeys()));
+/** Marcações de outro aparelho; null: apagadas lá. */
+export function takeMarkRow(key, row) {
+  return tx(['marks'], 'readwrite', (t) => {
+    const s = t.objectStore('marks');
+    if (row) s.put(row);
+    else s.delete(key);
+  });
+}
+/** Um livro como outro aparelho o deixou. Se o arquivo é outro, o daqui sai (e vem de novo quando for aberto). */
+export async function takeBook(book, coverBlob) {
+  const mine = await tx(['books'], 'readonly', (t) => reqP(t.objectStore('books').get(book.id)));
+  const other = mine && (mine.fileV || 0) !== (book.fileV || 0) && mine.fileV;
+  if (other) {
+    drop(book.id);
+    dropText(book.id);
+  }
+  return tx(['books', 'files', 'covers'], 'readwrite', (t) => {
+    t.objectStore('books').put(book);
+    if (other) t.objectStore('files').delete(book.id);
+    if (coverBlob) t.objectStore('covers').put({ id: book.id, blob: coverBlob });
   });
 }
 

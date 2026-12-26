@@ -1,6 +1,7 @@
 // The whole library in one file, to keep somewhere safe or take to another device: a ZIP with every PDF as it is (it can
 // be opened without Folio, too), the texts and EPUBs books were made from here, and library.json with everything Folio knows about them: titles, covers, shelves, where
 // you were, bookmarks, all you marked and wrote, and the settings. Bringing one back never takes anything away.
+import { tr } from './i18n.js';
 import { loadShelves, saveShelves } from './arrange.js';
 import { fromOf, relay } from './leaves.js';
 import { turnAround } from './turned.js';
@@ -34,7 +35,7 @@ export async function makeBackup(metas, step = () => {}) {
       // (what it was made from, and where each line of it stands: to be set again in another way)
       const ext = (kept.srcName.match(/\.\w+$/) || ['.txt'])[0].toLowerCase();
       book.made = { src: `Texts/${name}${ext}`, srcName: kept.srcName, map: `texts/${m.id}.json` };
-      files.push({ name: book.made.src, blob: kept.src, title: m.title }, { name: book.made.map, blob: new Blob([JSON.stringify(kept.map)], { type: 'application/json' }), title: m.title });
+      files.push({ name: book.made.src, blob: kept.src, title: m.title }, { name: book.made.map, blob: new Blob([store.linhasEmTexto(kept.map)], { type: 'application/json' }), title: m.title });
     }
     books.push(book);
     const its = await store.getMarks(m.id);
@@ -80,7 +81,7 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
     if (!id) return null;
     if (!shelfOf.has(id)) {
       let s = shelves.find((x) => x.id === id) || shelves.find((x) => name && x.name === name);
-      if (!s) shelves.push((s = { id, name: name || 'Shelf' }));
+      if (!s) shelves.push((s = { id, name: name || tr('Shelf') }));
       shelfOf.set(id, s);
     }
     return shelfOf.get(id);
@@ -137,7 +138,7 @@ async function join(mine, was, marks, theirs) {
     try {
       const gone = await carry({ meta: was, marks, blob: theirs.pdf, map: readMap(await theirs.map.text()) }, { doc, map: own.map, rtl: !!mine.rtl, pages: mine.pages });
       marks = gone.marks || new Map();
-      was = { ...was, spread: gone.spread ?? mine.spread, bookmarks: gone.bookmarks, flagNames: gone.flagNames };
+      was = { ...was, spread: gone.spread ?? mine.spread, bookmarks: gone.bookmarks, flagNames: gone.flagNames, flagLooks: gone.flagLooks };
     } finally {
       doc.destroy();
     }
@@ -149,6 +150,8 @@ async function join(mine, was, marks, theirs) {
   mine.bookmarks = [...flags].sort((a, b) => a - b);
   const names = { ...(was.flagNames || {}), ...(mine.flagNames || {}) };
   if (Object.keys(names).length) mine.flagNames = names;
+  const looks = { ...(was.flagLooks || {}), ...(mine.flagLooks || {}) };
+  if (Object.keys(looks).length) mine.flagLooks = looks;
   if (!mine.own && was.own) mine.own = was.own;
   if ((was.openedAt || 0) > (mine.openedAt || 0)) {
     mine.spread = was.spread;

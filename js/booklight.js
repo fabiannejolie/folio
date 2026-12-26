@@ -6,15 +6,16 @@
 
 import * as THREE from 'three';
 import { daylight } from './lightfield.js';
-import { lightUniforms as U } from './bookmats.js';
+import { lightUniforms } from './bookmats.js';
 import { DAY, roomLight } from './roomlight.js';
 
 const _inv = new THREE.Matrix4();
 const _v = new THREE.Vector3();
 
 export class BookLight {
-  constructor(app) {
+  constructor(app, U = lightUniforms) {
     this.app = app;
+    this.U = U;
     this.day = daylight();
     this.lit = [null, null]; // the two lights as they were worked out: { id, pos, power, soft }
   }
@@ -24,6 +25,7 @@ export class BookLight {
    * when a light has come, gone or moved, else null; how bright each is this moment is set either way.
    */
   read(frame) {
+    const { U } = this;
     _inv.copy(frame.matrix).invert();
     const s = _v.setFromMatrixScale(frame.matrix).x;
     const slots = (this.app.lighting.slots || [null, null]).map((l) => {
