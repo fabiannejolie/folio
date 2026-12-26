@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alive, apply, bookOf, clock, differs, empty, merge, same, snapshot, stamp, take } from '../js/syncstate.js';
+import { firstInside, fromFor } from '../js/leaves.js';
+import { alive, apply, bookFor, bookOf, clock, differs, empty, flip, isTurned, merge, same, snapshot, stamp, take } from '../js/syncstate.js';
 
 const line = (n) => ({ tool: 'pen', pts: [n, n, n + 0.1, n], w: 0.01, c: [1, 2, 3], a: 1 });
 const book = (over = {}) => ({ id: 'x', title: 'T', author: 'A', pages: 20, spread: 0, openedAt: 5, addedAt: 1, bookmarks: [], look: { cloth: '#111' }, ...over });
@@ -122,4 +123,47 @@ test('a book deleted elsewhere and added again starts afresh; one written in liv
   const wrote = snapshot(book(), new Map([[1, [line(1), line(2)]]]));
   assert.ok(differs(known, wrote));
   assert.deepEqual(pens(take(gone, known, wrote, 50)), ['1:1', '1:2']);
+});
+
+test('read from right to left: the same book for every device, and nothing moves on the way', () => {
+  for (const pages of [1, 2, 7, 8, 20, 21])
+    for (const look of [{ coverMode: 'image' }, { coverMode: 'cloth' }])
+      for (const cut of [undefined, 1, 2, 3])
+        for (let spread = 0; spread <= pages / 2; spread++)
+          for (const side of [undefined, 0, 1]) {
+            const plain = book({ pages, look, cut, spread, side, bookmarks: spread ? [spread] : [], flagNames: spread ? { [spread]: 'here' } : undefined });
+            const from = fromFor(plain);
+            if (from > 1) plain.from = from;
+            const page = 2 * spread + from - 1 + (side ?? 0);
+            if (page < firstInside(from) || page > pages || (spread === 0 && side === 0)) continue;
+            const s = line(1);
+            const turned = { ...plain };
+            const marks = flip(turned, new Map([[page, [s]]]));
+            const at = `${JSON.stringify(plain)} → ${JSON.stringify(turned)}`;
+            const st = put(empty(), turned, marks, 100, true);
+            assert.ok(isTurned(st));
+            assert.deepEqual(pens(st), [`${page}:1`], at); // (as the PDF counts)
+            const back = bookFor(st, turned);
+            assert.equal(apply(marks, back.marks, turned).size, 0, at);
+            assert.equal(back.marks.keys().next().value, pages + 1 - page, at);
+            const again = put(JSON.parse(JSON.stringify(st)), { ...turned, ...back.meta }, back.marks, 200);
+            assert.ok(same(again, st), at);
+          }
+});
+
+test('turned on one device after it was synced: the marks stay, and turning it back is told too', () => {
+  const base = put(empty(), book({ spread: 3, bookmarks: [2] }), [[4, [line(1)]]], 100, true);
+  assert.ok(!('turned' in base.e)); // (books from before are no different)
+  const meta = book({ spread: 3, bookmarks: [2] });
+  const marks = flip(meta, new Map([[4, [line(1)]]]));
+  assert.deepEqual([...marks.keys()], [17]);
+  const st = put(base, meta, marks, 200);
+  assert.ok(isTurned(st));
+  assert.deepEqual(pens(st), ['4:1']);
+  assert.deepEqual(Object.keys(st.e).filter((k) => !same({ gone: 0, e: { k: st.e[k] } }, { gone: 0, e: { k: base.e[k] || [0, null] } })), ['turned']);
+  // a mark made meanwhile where it isn't turned lands on the same page of the PDF
+  const other = put(base, book({ spread: 3, bookmarks: [2] }), [[4, [line(1)]], [9, [line(2)]]], 210);
+  assert.deepEqual([...bookFor(merge(st, other), meta).marks.keys()].sort((a, b) => a - b), [12, 17]);
+  const back = flip(meta, marks);
+  assert.ok(!isTurned(put(st, meta, back, 300)));
 });

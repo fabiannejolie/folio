@@ -4,12 +4,12 @@
 import { loadShelves, saveShelves } from './arrange.js';
 import * as drive from './drive.js';
 import { handReady } from './handtext.js';
-import { fromOf } from './leaves.js';
 import { newId } from './library.js';
 import { openPdf } from './pdfdoc.js';
 import * as store from './store.js';
-import { alive, apply, bookOf, clock, differs, empty, equal, hash, merge, same, snapshot, stamp, take } from './syncstate.js';
+import { alive, apply, bookFor, bookOf, clock, differs, empty, equal, flip, hash, isTurned, merge, same, snapshot, stamp, take } from './syncstate.js';
 import { carry, readMap, setAlike } from './textbook.js';
+import { turnAround } from './turned.js';
 
 const ON = 'folio.sync.on';
 const GONE = 'folio.sync.gone'; // books deleted here that Drive hasn't been told of
@@ -43,7 +43,10 @@ const jsonOf = (x) => new Blob([JSON.stringify(x)], { type: 'application/json' }
 
 /** What a book is added with on another device; what has an entry of its own, or is this device's own business, is not in it. */
 const OWN = new Set(['id', 'title', 'author', 'look', 'own', 'order', 'addedAt', 'shelf', 'shelfName', 'section', 'spread', 'side', 'near', 'bookmarks', 'flagNames', 'openedAt', 'from', 'paper', 'turns', 'handled']);
-const madeOf = (meta) => ({ ...Object.fromEntries(Object.entries(meta).filter(([k]) => !OWN.has(k))), fingerprint: meta.fingerprint || meta.id });
+const madeOf = (meta) => {
+  if (meta.turned) flip((meta = { ...meta })); // (as the PDF is; which way it is read has an entry of its own)
+  return { ...Object.fromEntries(Object.entries(meta).filter(([k]) => !OWN.has(k))), fingerprint: meta.fingerprint || meta.id };
+};
 
 function readState(text, name) {
   let st = null;
@@ -344,6 +347,15 @@ export class Sync {
     if (!meta || this.leaving.has(id) || this.busy(id) || (this.open(id) && marks !== this.app.reader.ink.marks)) return null;
     if (this.open(id) && this.app.reader._saveT) this.app.reader.saveNow(); // (a page just turned)
     const next = take(st, known, snapshot(meta, marks), Date.now());
+    if (isTurned(next) !== !!meta.turned) {
+      // read from the other end on another device: so it is here, once it is shut
+      if (this.open(id)) return null;
+      const turned = turnAround(meta, marks);
+      this.touched = true;
+      await store.turnBook(meta, turned);
+      if (this.open(id)) await this.app.reader.reloadMarks(); // (opened this very moment)
+      return this.join(key, id, files, st, known, whole);
+    }
     await this.put(meta, next, marks);
     return next;
   }
@@ -353,8 +365,8 @@ export class Sync {
     const { app } = this;
     const r = app.reader;
     const open = this.open(meta.id);
-    const want = bookOf(st, fromOf(meta));
-    const pages = apply(marks, want.marks);
+    const want = bookFor(st, meta);
+    const pages = apply(marks, want.marks, meta);
     const moved = want.meta.spread !== (meta.spread || 0) || (want.meta.side != null && meta.side != null && want.meta.side !== meta.side);
     if (!moved) delete want.meta.side; // (seen as one page or as two: this device's own business)
     const news = Object.fromEntries(Object.entries(want.meta).filter(([k, v]) => !equal(meta[k], v)));
@@ -403,9 +415,10 @@ export class Sync {
   /** A book that isn't here yet. */
   async fetch(st) {
     const { files, srcName, meta: said } = st.e.set[1];
-    const { meta: fields, marks } = bookOf(st, 1);
+    let { meta: fields, marks } = bookOf(st, 1);
     const meta = { ...said, id: newId() };
     assign(meta, fields);
+    if (isTurned(st)) marks = turnAround(meta, marks);
     this.say(meta.title);
     const got = {};
     for (const [kind, id] of Object.entries(files)) got[kind] = await drive.download(id);

@@ -4,6 +4,7 @@
 // state { v, e: { key: [at, value] }, gone }. Every thing is an entry of its own, dated; the later one wins, null: taken away.
 //   m:…     one mark: [page, stroke], named after what is in it, so that the same mark is the same entry everywhere
 //   b:<s>   a bookmark: its name, or ''
+//   turned  a PDF that is read from right to left (its marks and places are kept here as if it were not)
 //   s:<id>  a shelf: [name, place among them]       (in the state of the shelves)
 //   place   [spread, side]; opened, title, author, look, shelf …: the book's own fields
 //   set     how the book is made: { files: what it is on Drive, meta: what it is added with elsewhere }
@@ -11,7 +12,8 @@
 // Places are counted as in a book whose leaves begin with page 1 (leaves.js), whatever its cover does on this device.
 // gone: deleted by someone who had seen everything up to then; anything later than that brings the book back.
 
-import { relay } from './leaves.js';
+import { fromOf, onRight, realPage, relay, spreadOf } from './leaves.js';
+import { turnAround } from './turned.js';
 
 const FIELDS = ['title', 'author', 'look', 'own', 'order', 'addedAt'];
 const SHELF = ['shelf', 'shelfName', 'section'];
@@ -65,18 +67,31 @@ function nameOf(page, stroke) {
   return k;
 }
 
+/** Turn a book's order round (turned.js), keeping also which of the two pages was the one in view. */
+export function flip(meta, marks) {
+  const { side } = meta;
+  const page = 2 * (meta.spread || 0) + fromOf(meta) - 1 + side;
+  const all = meta.turned || meta.pages;
+  const out = turnAround(meta, marks);
+  const n = all + 1 - page;
+  if (side != null && spreadOf(fromOf(meta), n) === meta.spread) meta.side = +onRight(fromOf(meta), n);
+  return out;
+}
+
 /** What a book is like here, as { key: value }. marks: Map(page → strokes) */
 export function snapshot(meta, marks) {
   const at = { ...meta };
+  if (at.turned) marks = flip(at, marks);
   relay(at, 1);
   const out = { place: [at.spread || 0, at.side ?? null], opened: meta.openedAt || 0, shelf: SHELF.map((k) => meta[k] || null) };
   for (const k of FIELDS) out[k] = meta[k] ?? null;
+  if (meta.turned) out.turned = true; // (only then: books from before are the same as ever)
   for (const s of at.bookmarks || []) out[`b:${s}`] = (at.flagNames || {})[s] || '';
   for (const [page, strokes] of marks) for (const s of strokes) out[nameOf(page, s)] = [page, s];
   return out;
 }
 
-const THING = /^[mbs]:/;
+const THING = /^(?:[mbs]:|turned$)/; // what is there or isn't
 /** The same place, seen as one page or as two? */
 const samePlace = (a, b) => a[0] === b[0] && (a[1] == null || b[1] == null || a[1] === b[1]);
 
@@ -133,14 +148,30 @@ export function bookOf(st, from) {
   return { meta, marks };
 }
 
-/** The pages that change when `marks` are to be what is `wanted`: Map(page → strokes), those here kept as they are. */
-export function apply(marks, wanted) {
+export const isTurned = (st) => !!st.e.turned?.[1];
+
+/** … and as `meta`, the book here, counts its pages: it may be read from the other end. */
+export function bookFor(st, meta) {
+  if (!meta.turned) return bookOf(st, fromOf(meta));
+  const at = { ...meta };
+  flip(at);
+  const want = bookOf(st, fromOf(at));
+  const { spread, side, bookmarks, flagNames } = want.meta;
+  Object.assign(at, { spread, side, bookmarks, flagNames });
+  const marks = flip(at, want.marks);
+  relay(at, fromOf(meta));
+  return { meta: { ...want.meta, spread: at.spread, side: at.side, bookmarks: at.bookmarks, flagNames: at.flagNames }, marks };
+}
+
+/** The pages that change when `marks` are to be what is `wanted`: Map(page → strokes), those here kept as they are. meta: whose they are, if it may be turned. */
+export function apply(marks, wanted, meta = {}) {
+  const name = (page, s) => nameOf(realPage(meta, page), s);
   const out = new Map();
   for (const page of new Set([...marks.keys(), ...wanted.keys()])) {
     const here = marks.get(page) || [];
-    const want = new Map((wanted.get(page) || []).map((s) => [nameOf(page, s), s]));
-    const have = new Set(here.map((s) => nameOf(page, s)));
-    const list = here.filter((s) => want.has(nameOf(page, s))).concat([...want].filter(([k]) => !have.has(k)).map(([, s]) => s));
+    const want = new Map((wanted.get(page) || []).map((s) => [name(page, s), s]));
+    const have = new Set(here.map((s) => name(page, s)));
+    const list = here.filter((s) => want.has(name(page, s))).concat([...want].filter(([k]) => !have.has(k)).map(([, s]) => s));
     if (list.length !== here.length || list.some((s, i) => s !== here[i])) out.set(page, list);
   }
   return out;

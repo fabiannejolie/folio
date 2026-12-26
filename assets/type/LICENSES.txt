@@ -1,5 +1,9 @@
 THE TYPEFACES AND WORD-DIVISION TABLES IN THIS FOLDER
 
+scenes.txt (no typeface: the lines of the 44 Greek plays by number, length and speaker)
+  Made from the Greek texts of the Perseus Digital Library (canonical-greekLit), Creative Commons Attribution-ShareAlike 4.0.
+  https://github.com/PerseusDL/canonical-greekLit   https://creativecommons.org/licenses/by-sa/4.0/
+
 Folio's typesetter (js/type) reads these files. Each typeface was cut down to the letters a book needs, brought to one size
 and packed (tools/type/fonts.py, han.py); they carry names of their own ("Folio ...") and are not the original fonts.
 
@@ -12,12 +16,17 @@ Under the SIL Open Font License 1.1 (below):
   courier-*         from Courier Prime. Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime)
   fell-*            from IM Fell English. Copyright (c) 2010, Igino Marini (mail@iginomarini.com)
   modern-*          from Old Standard. Copyright 2011 The Old Standard Project Authors (amkryukov@gmail.com)
+  editor-r          the brackets and signs of editors of old texts, from the same
   noto-*            from Noto Serif. Copyright 2015 Google LLC
-  hebrew-r          from Noto Serif Hebrew. Copyright 2016 Google Inc.
-  arabic-r          from Noto Naskh Arabic. Copyright 2019-2020 Google LLC
+  hebrew-*          from Noto Serif Hebrew. Copyright 2016 Google Inc.
+  arabic-*          from Noto Naskh Arabic. Copyright 2019-2020 Google LLC
+  armenian-r, georgian-r
+                    from Noto Serif Armenian and Noto Serif Georgian. Copyright 2016-2017 Google Inc.
+  hangul-*          from Noto Serif CJK KR. (c) 2017-2023 Adobe (http://www.adobe.com/)
   song-*            from Noto Serif CJK SC. (c) 2017-2023 Adobe (http://www.adobe.com/)
   didot-*, porson-r, polyglot-r
                     from GFS Didot, GFS Porson and GFS Polyglot. Copyright (c) Greek Font Society (www.greekfontsociety.org)
+                    (porson-r: its letters made narrower, lower and heavier after a printed page, tools/type/porson.py)
   textura-r         from Missaali. Copyright (c) 2016, Tommi Syrjanen (tssyrjan@iki.fi)
   eadui-r           from Eadui. Copyright 2020 The Elstob Project Authors (b.tarde@gmail.com)
   fraktur-r         from UnifrakturMaguntia. Copyright (c) 2010, j. 'mach' wust
@@ -26,18 +35,30 @@ Under the GUST Font License (below):
   termes-*, heros-b from TeX Gyre Termes and TeX Gyre Heros, by B. Jackowski and J.M. Nowacki on behalf of TeX users groups;
                     changed as said above in December 2026
 
+Under the Bitstream Vera licence (at the end):
+  signs-r           from DejaVu Sans; cut down, renamed
+
 Under the Arphic Public License (below):
   kai-*             from AR PL UKai CN. Copyright (C) 1994-1999 Arphic Technology Co., Ltd.; divided into packs, brought to
                     another size and renamed for Folio in December 2026. They may be used, changed and given on under the
                     same licence, and come without any warranty.
 
-Drawn for Folio (tools/type/hands.py with caps.py, hand.py, kurrent.py, school.py):
-  roll-r, minuscule-r, kurrent-r, school-r
+Drawn for Folio (tools/type/hands.py with caps.py and kurrent.py):
+  roll-r, kurrent-r
 
 Where words may be divided (hyph-*.txt): the pattern files of the TeX users' hyph-utf8 collection (https://github.com/hyphenation/tex-hyphen),
 unchanged, each under the free licence stated in its source there: German by the Deutschsprachige Trennmustermannschaft (MIT),
 Greek by Dimitrios Filippou (LPPL), English by Gerard D.C. Kuiken and Dominik Wujastyk with Graham Toal, French by the
-Cahiers GUTenberg group, Italian and Latin by Claudio Beccari.
+Cahiers GUTenberg group, Italian and Latin by Claudio Beccari; Swedish, Copyright (C) 1994 Jan Michael Rynning (LPPL 1.2 or later);
+Spanish, Copyright (C) 1993, 1997 Javier Bezos, 2001-2019 Javier Bezos, CervanTeX (MIT); Danish, Copyright (C) 1994 Frank Jensen (MIT).
+With the exceptions listed there written after the patterns, in their form: Dutch, Copyright (C) 1996 Piet Tutelaers (MIT); Polish,
+Copyright (C) 1987-1995 Hanna Kolodziejska, Boguslaw Jackowski, Marek Rycko (MIT); Portuguese and Norwegian:
+
+  hyph-pt.txt  Copyright (C) 1987, 1994, 1996, 2015 Pedro J. de Rezende, 1996, 2015 J. Joao Dias Almeida, 2024 Leonardo Araujo,
+               Aline Benevides. BSD 3-clause licence (below).
+  hyph-nb.txt  Copyright (C) 2004-2005 Rune Kleveland, Ole Michael Selberg, 2007 Karl Ove Hufthammer. Copying and distribution of this
+               file, with or without modification, are permitted in any medium without royalty, provided the copyright notice and this
+               notice are preserved.
 
 
 ====================================================================================================
@@ -220,3 +241,108 @@ Legal Terms
 
 8. DAMAGES WAIVER
    UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING, IN NO EVENT WILL ANY COPYRIGHTT HOLDERS, OR OTHER PARTIES WHO MAY COPY, MODIFY OR REDISTRIBUTE THE FONT AS PERMITTED ABOVE, BE LIABLE TO YOU FOR ANY DIRECT, INDIRECT, CONSEQUENTIAL, INCIDENTAL, SPECIAL OR EXEMPLARY DAMAGES ARISING OUT OF THE USE OR INABILITY TO USE THE FONT (INCLUDING BUT NOT LIMITED TO PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA OR PROFITS; OR BUSINESS INTERRUPTION), EVEN IF SUCH HOLDERS OR OTHER PARTIES HAVE BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+
+-----------------------------------------------------------
+BITSTREAM VERA / DEJAVU FONTS
+-----------------------------------------------------------
+
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved.
+Bitstream Vera is a trademark of Bitstream, Inc.
+DejaVu changes are in public domain.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the fonts accompanying this license ("Fonts") and associated
+documentation files (the "Font Software"), to reproduce and distribute the
+Font Software, including without limitation the rights to use, copy, merge,
+publish, distribute, and/or sell copies of the Font Software, and to permit
+persons to whom the Font Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright and trademark notices and this permission notice shall
+be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular
+the designs of glyphs or characters in the Fonts may be modified and
+additional glyphs or characters may be added to the Fonts, only if the fonts
+are renamed to names not containing either the words "Bitstream" or the word
+"Vera".
+
+This License becomes null and void to the extent applicable to Fonts or Font
+Software that has been modified and is distributed under the "Bitstream
+Vera" names.
+
+The Font Software may be sold as part of a larger software package but no
+copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT,
+TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME
+FOUNDATION BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING
+ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE
+FONT SOFTWARE.
+
+Except as contained in this notice, the names of Gnome, the Gnome
+Foundation, and Bitstream Inc., shall not be used in advertising or
+otherwise to promote the sale, use or other dealings in this Font Software
+without prior written authorization from the Gnome Foundation or Bitstream
+Inc., respectively. For further information, contact: fonts at gnome dot
+org.
+
+
+-----------------------------------------------------------
+THE MIT LICENCE (word division: German, Spanish, Danish, Dutch, Polish)
+-----------------------------------------------------------
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+-----------------------------------------------------------
+THE BSD 3-CLAUSE LICENCE (word division: Portuguese)
+-----------------------------------------------------------
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+* Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the
+distribution.
+* Neither the name of the University of Campinas, of the University
+of Minho nor the names of its contributors may be used to endorse
+or promote products derived from this software without specific
+prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL PEDRO J. DE
+REZENDE OR J.JOAO DIAS ALMEIDA BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
+WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
