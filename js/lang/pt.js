@@ -377,6 +377,8 @@ export const PT = {
   'Your marks on page {0}': 'Suas marcações na página {0}',
   "The PDF's first page": 'Primeira página do PDF',
   Stamped: 'Gravada',
+  'A picture of your own': 'Uma imagem sua',
+  'Can’t read {0}': 'Não foi possível ler {0}',
   'Swipe, tap a side, or take the page by a corner': 'Deslize, toque em um lado ou puxe a página pelo canto',
   'Tap the middle to show or hide the buttons': 'Toque no meio para mostrar ou esconder os botões',
   'Pinch, or tap the text twice': 'Use dois dedos, ou toque duas vezes no texto, para aproximar',

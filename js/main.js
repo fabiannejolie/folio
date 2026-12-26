@@ -24,14 +24,14 @@ import { Sync } from './sync.js';
 import { telaGerada } from './capas.js';
 import { importFiles, exportAnnotated, folderShelves, filesFromDrop } from './library.js';
 import { fromFor, fromOf, pageOf, pagesAt, pagesFor, realPage, relay, spreadOf } from './leaves.js';
-import { NUMS } from './words.js';
+import { NUMS } from './text.js';
 import { ESCAN_V, comoLivro, examinar, mudarPaginas } from './escan.js';
 import * as pagestore from './pagestore.js';
 import { turnAround } from './turned.js';
 import { canvasToBlob, openPdf, turnedDoc, readMeta, readOutline, renderPageToCanvas, samplePages, TONE_V } from './pdfdoc.js';
-import { COVER_V, coverCut, judgeCover } from './cover.js';
+import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
 import { GROUPS, ORDERS, layout as arrangeLayout, sortBooks, loadShelves, saveShelves, reconcileShelves, newShelfId, seedManualOrder, orderBetween } from './arrange.js';
-import { chooseLook, hexToRgb, luminance } from './textures.js';
+import { chooseLook, coverPicture, hexToRgb, luminance } from './textures.js';
 import { PaperMaps } from './papermaps.js';
 import { resetBook } from './textbook.js';
 import { papelDe, fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
@@ -713,7 +713,7 @@ class App {
         const aqui = muda.pagina(era === vira ? pageOf(de, meta.pages, meta.spread || 0) : this.paginaDeLeitura(meta, era));
         const flagsDe = (meta.bookmarks || []).map((s) => [s, muda.pagina(pageOf(de, meta.pages, s))]);
         Object.assign(meta, { pages: m.pages, aspect: m.aspect, pageW: m.pageW, pageH: m.pageH, outline: (await readOutline(livro)).slice(0, 400) });
-        for (const k of ['side', 'near', 'nums', 'own', 'from', 'inner', 'pageTone', 'handled', 'voz']) delete meta[k];
+        for (const k of ['side', 'near', 'back', 'nums', 'own', 'from', 'inner', 'pageTone', 'handled', 'voz']) delete meta[k];
         if (vira) Object.assign(meta, { rtl: true, cut: 1, nums: { v: NUMS, labels: await livro.getPageLabels() } }); // (todas as páginas ficam dentro)
         else if (era) {
           delete meta.rtl;
@@ -1062,12 +1062,6 @@ class App {
     if (this.magnifier.enabled) this.toggleMagnifier();
     if (this.theme === 'color') this.setTheme(this.shelf.entries[this.shelf.selected]?.look);
     if (await this.lay(entry.meta)) await store.putBook(entry.meta).catch(() => {});
-    if (this.pending && this.pending.remove) {
-      const meta = this.pending.remove;
-      this.pending = null;
-      this.removeBook(meta);
-      return;
-    }
     if (this.pending && this.pending.removeMany) {
       const metas = this.pending.removeMany;
       this.pending = null;
@@ -1116,6 +1110,34 @@ class App {
     if (this.theme === 'color') this.setTheme(look);
   }
 
+  /** A picture of yours on the front board; the binding takes its colour, as it does from a printed cover. */
+  async setOwnCover(meta, file) {
+    const url = URL.createObjectURL(file);
+    let c;
+    try {
+      const im = new Image();
+      im.src = url;
+      await im.decode();
+      const k = Math.min(1, 1800 / Math.max(im.naturalWidth || 1200, im.naturalHeight || 1800));
+      c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round((im.naturalWidth || 1200) * k));
+      c.height = Math.max(1, Math.round((im.naturalHeight || 1800) * k));
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.imageSmoothingQuality = 'high';
+      x.fillStyle = '#fff';
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(im, 0, 0, c.width, c.height);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    // (as it will be seen: cut to the board)
+    const e = this.shelf.all.get(meta.id);
+    const { cloth, ink, accent } = chooseLook(meta.id, meta.title, { ...analyseCover(coverPicture(c, e ? e.d.Wc / e.d.Hc : meta.aspect)), designed: true });
+    await store.putOwnCover(meta.id, await canvasToBlob(c, 'image/jpeg', 0.9));
+    c.width = c.height = 1;
+    this.setLook(meta, { coverMode: 'own', cloth, ink, accent });
+  }
+
   /** Its cover went outside or came back in. */
   async recover(meta) {
     if (await this.lay(meta)) await store.putBook(meta).catch(() => {});
@@ -1141,17 +1163,7 @@ class App {
   }
 
   async removeBook(meta) {
-    if (this.reader.isOpen && this.reader.meta.id === meta.id) {
-      this.pending = { remove: meta };
-      this.reader.close();
-      return;
-    }
-    this.sync.removed([meta]);
-    await store.deleteBook(meta.id);
-    const row = this.shelf.entries;
-    const idx = this.shelf.selected;
-    const next = row[idx + 1] || row[idx - 1];
-    await this.loadLibrary(next && next.meta.id !== meta.id ? next.meta.id : null);
+    return this.removeBooks([meta]); // (so that it can be taken back)
   }
 
   /**
@@ -1523,6 +1535,19 @@ class App {
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
     window.addEventListener('pointercancel', (e) => this.onPointerUp(e));
     c.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    // is it the keyboard that goes from button to button?
+    window.addEventListener('keydown', (e) => e.key === 'Tab' && (this.tabbing = true), true);
+    window.addEventListener('pointerdown', () => (this.tabbing = this.woke = false), true);
+    window.addEventListener(
+      'click',
+      (e) => {
+        if (!this.woke) return;
+        this.woke = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      true,
+    );
     window.addEventListener('keydown', (e) => this.onKey(e));
     // is Ctrl (⌘) really held? a pinch on a touchpad only says so (see wheelZoom)
     for (const type of ['keydown', 'keyup']) window.addEventListener(type, (e) => (this.ctrlDown = e.ctrlKey || e.metaKey), true);
@@ -1580,8 +1605,12 @@ class App {
   onPointerDown(e) {
     if (this.ui.dic && this.ui.dicPointerDown(e)) return;
     if (this.ui.cartelaAberta && this.ui.cartelaPointerDown(e)) return;
-    if (this.reader.isOpen && this.ui.chromeHidden && (e.clientY < 70 || e.clientY > this.height - 90) && !this.reader.hitBook(e.clientX, e.clientY)) {
-      if (e.pointerType !== 'mouse') return void this.ui.pokeChrome(); // a touch at the top or bottom edge brings the bars back (but a page's corner is there to be taken hold of)
+    if (this.reader.isOpen && this.ui.chromeHidden && (e.clientY < 70 || e.clientY > this.height - 90) && !this.reader.hitBook(e.clientX, e.clientY) && !this.reader.pickFlag(e.clientX, e.clientY)) {
+      if (e.pointerType !== 'mouse') {
+        this.ui.pokeChrome(); // a touch at the top or bottom edge brings the bars back (but a page's corner is there to be taken hold of)
+        this.woke = true; // (it only shows them: the button that is there now isn't meant by it)
+        return;
+      }
     }
     try {
       this.canvas.setPointerCapture?.(e.pointerId);
@@ -1592,8 +1621,10 @@ class App {
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     const beside = this.ui.panelMode && e.pointerType !== 'mouse'; // (a tap beside a panel closes it, and turns nothing)
     if (beside) this.ui.closePanel();
-    // a touch beside a popover closes it, and does nothing else (but a pen that comes down writes at once)
-    if (this.ui.closePopovers() && !(this.reader.isOpen && this.reader.tool)) return;
+    // a touch beside a popover closes it, and does nothing else (but a pen that comes down writes at once, if it's more than a tap)
+    const shut = this.ui.closePopovers();
+    if (shut && !(this.reader.isOpen && this.reader.tool && e.pointerType === 'pen')) return;
+    this.reader.tapOnly = shut;
     if (this.lens) {
       // two fingers move and zoom the page, glass or not
       const l = this.lens;
@@ -1603,7 +1634,7 @@ class App {
       // take hold of it where the finger is; anywhere else, it comes to the finger
       const m = this.magnifier;
       const on = m.holds(e.clientX, e.clientY);
-      this.lens = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: on ? m.target.x - e.clientX : 0, dy: on ? m.target.y - e.clientY : -70 };
+      this.lens = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), x: e.clientX, y: e.clientY, dx: on ? m.target.x - e.clientX : 0, dy: on ? m.target.y - e.clientY : -70 };
       m.point(e.clientX + this.lens.dx, e.clientY + this.lens.dy);
       this.invalidate();
       return;
@@ -1685,7 +1716,10 @@ class App {
 
   onPointerUp(e) {
     if (this.lens && this.lens.id === e.pointerId) {
+      const l = this.lens;
       this.lens = null;
+      // (a tap still shows or hides the bars: there is no other way to them when the page fills the screen)
+      if (e.type !== 'pointercancel' && performance.now() - l.t0 < this.tapMs && Math.hypot(e.clientX - l.x0, e.clientY - l.y0) < 10) this.ui.toggleChrome();
       return;
     }
     if (this.reader.isOpen) {
@@ -1785,7 +1819,9 @@ class App {
 
   onKey(e) {
     const tag = (e.target && e.target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // a button reached with Tab is pressed by Enter and Space (one that was clicked isn't in the way of either)
+    if ((e.key === 'Enter' || e.key === ' ') && this.tabbing && e.target.closest?.('button, a, summary, [role="button"]')) return;
     if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
       this.ui.trocarTela();
       e.preventDefault();
@@ -1796,6 +1832,7 @@ class App {
     if (e.key === 'Escape') {
       if (this.ui.escape()) return;
       if (this.peek) return this.clearPeek();
+      if (this.magnifier.enabled && this.reader.isOpen) return this.toggleMagnifier();
     }
     if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) {
       if (this.metas.length) this.ui.openSearch();

@@ -36,6 +36,7 @@ export function turnAround(meta, marks = new Map()) {
   // (the spine is at the other side of every page now: to be measured again; the spot you were close to: gone)
   delete meta.inner;
   delete meta.near;
+  delete meta.back;
   delete meta.side;
   return new Map([...marks].map(([n, strokes]) => [other(n), strokes]));
 }

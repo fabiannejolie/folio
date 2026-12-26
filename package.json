@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --import ./scripts/test-three.mjs --test",
+    "test": "node --import ./scripts/test-three.mjs --test \"test/*.test.mjs\"",
     "web": "node scripts/web.mjs",
     "site": "npm run web && npx wrangler deploy",
     "sync": "npm run web && cap sync android",

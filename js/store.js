@@ -5,7 +5,7 @@
 //            shelf?, shelfName? (one of your shelves), order? (your own order) }
 //   files  { id, blob, src?, srcName?, map? } — the PDF; for a book made here (textbook.js) also the text or EPUB it was made
 //            from, and where each line of it went
-//   covers { id, blob }                 — JPEG of page 1, rendered once at import
+//   covers { id, blob }                 — JPEG of page 1, rendered once at import; under "<id>|own" a picture you chose yourself
 //   marks  { key:"<id>|<page>", bookId, page, strokes[] }
 
 import { clear as clearPages, drop } from './pagestore.js';
@@ -205,6 +205,15 @@ export function getCover(id) {
   return tx(['covers'], 'readonly', (t) => reqP(t.objectStore('covers').get(id))).then((r) => r && r.blob);
 }
 
+/** The picture you put on a book yourself. */
+export const getOwnCover = (id) => getCover(`${id}|own`);
+export function putOwnCover(id, blob) {
+  return tx(['covers'], 'readwrite', (t) => {
+    t.objectStore('covers').put({ id: `${id}|own`, blob });
+    commit(t);
+  });
+}
+
 /** fromAfar: outro aparelho o apagou (o servidor já sabe). */
 export async function deleteBook(id, fromAfar = false) {
   drop(id);
@@ -216,6 +225,7 @@ export async function deleteBook(id, fromAfar = false) {
     t.objectStore('books').delete(id);
     t.objectStore('files').delete(id);
     t.objectStore('covers').delete(id);
+    t.objectStore('covers').delete(`${id}|own`);
     const m = t.objectStore('marks');
     for (const k of keys) m.delete(k);
   });

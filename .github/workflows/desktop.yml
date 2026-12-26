@@ -1,0 +1,197 @@
+# Builds the desktop apps and tries each one out. When the notes of a new version come to the main branch
+# (desktop/releases/1.2.0.md), it is released. Started by hand with a version, it makes a draft to try first.
+name: Desktop
+
+on:
+  push:
+    branches: ['**']
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to make a draft of, such as 1.0.0 (left empty: only build and test)'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Is there a version to release?
+        run: python3 desktop/releases/release.py which
+        env:
+          ASKED: ${{ inputs.version }}
+          MAIN: ${{ github.event.repository.default_branch }}
+
+  build:
+    needs: version
+    # (a pull request from a branch here was already built by its push)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, app: dist/win-unpacked/Folio.exe }
+          # (an Intel Mac: those with Apple silicon are often all taken. It builds the app for both; see mac-try)
+          - { name: mac, os: macos-15-intel, app: dist/mac/Folio.app/Contents/MacOS/Folio }
+          - { name: linux, os: ubuntu-latest, app: dist/linux-unpacked/folio }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Build
+        run: |
+          npx electron-builder --publish never "-c.extraMetadata.version=$VERSION"
+        env:
+          VERSION: ${{ needs.version.outputs.version || '0.0.0' }}
+          GH_TOKEN: ${{ github.token }} # (Electron is fetched from GitHub)
+      - name: See that the app starts
+        if: matrix.name == 'mac'
+        timeout-minutes: 5
+        run: npm run test:start
+        env:
+          FOLIO_APP: ${{ matrix.app }}
+      - name: Try the app
+        if: matrix.name != 'mac'
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s '-screen 0 1400x1000x24' npm test; else npm test; fi
+        env:
+          FOLIO_APP: ${{ matrix.app }}
+          FOLIO_SHOT: dist/${{ matrix.name }}.png
+      - name: Try an update
+        if: matrix.name != 'mac'
+        timeout-minutes: 12
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a -s '-screen 0 1400x1000x24' npm run test:update; else npm run test:update; fi
+      - name: Try the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Must($what, $ok) { if (-not $ok) { throw "Not so: $what" }; "ok: $what" }
+          $classes = 'HKCU:\Software\Classes'
+          $before = (Get-Item "$classes\.pdf" -ErrorAction Ignore)?.GetValue('')
+          Start-Process (Get-Item dist/Folio-*.exe) /S -Wait
+          $command = (Get-Item "$classes\Folio.Book\shell\open\command").GetValue('')
+          $exe = $command.Split('"')[1]
+          Must 'the app is installed' (Test-Path $exe)
+          Must 'it is offered for PDFs' ((Get-Item "$classes\.pdf\OpenWithProgids").GetValueNames() -contains 'Folio.Book')
+          Must 'the default for PDFs is untouched' ((Get-Item "$classes\.pdf").GetValue('') -eq $before)
+          Start-Process (Get-Item "$(Split-Path $exe)/Uninstall *.exe") /S -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+          Must 'the app is gone' (-not (Test-Path $exe))
+          Must 'nothing is offered any more' (-not (Test-Path "$classes\Folio.Book"))
+      - uses: actions/upload-artifact@v7
+        with:
+          name: folio-${{ matrix.name }}
+          path: |
+            desktop/dist/Folio-*
+            desktop/dist/latest*.yml
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: matrix.name != 'mac'
+        with:
+          name: screenshot-${{ matrix.name }}
+          path: desktop/dist/${{ matrix.name }}.png
+
+  # The Mac app from its .dmg, on a Mac that can draw the shelf.
+  mac-try:
+    needs: build
+    name: mac, tried out
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: folio-mac
+          path: desktop/dist
+      - name: Try the app
+        timeout-minutes: 10
+        run: |
+          hdiutil attach dist/Folio-*-mac-arm64.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/Folio.app" "$RUNNER_TEMP/"
+          FOLIO_APP="$RUNNER_TEMP/Folio.app/Contents/MacOS/Folio" npm test
+        env:
+          FOLIO_SHOT: dist/mac.png
+      - name: Try an update
+        timeout-minutes: 12
+        run: npm run test:update
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-mac
+          path: desktop/dist/mac.png
+
+  release:
+    needs: [version, build, mac-try]
+    # (GitHub may have no Mac free for mac-try, and gives up on it: that holds nothing back. A test that failed does)
+    if: ${{ !cancelled() && needs.version.outputs.version != '' && needs.build.result == 'success' && needs.mac-try.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: folio-*
+          path: files
+          merge-multiple: true
+      - name: Release it
+        run: |
+          python3 desktop/releases/release.py notes > notes.md
+          cd files
+          sha256sum Folio-*.{exe,dmg,AppImage,deb} > SHA256SUMS.txt
+          how=()
+          case "$VERSION" in *-*) how+=(--prerelease) ;; esac
+          if [ "$PUBLISH" != true ]; then how+=(--draft); fi
+          # an earlier draft of this version makes way (never a release that is out)
+          gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft and .tag_name == "v'"$VERSION"'") | .id' > ../drafts
+          while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done < ../drafts
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --notes-file ../notes.md --title "Folio $VERSION" "${how[@]}" Folio-* latest*.yml SHA256SUMS.txt
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PUBLISH: ${{ needs.version.outputs.publish }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

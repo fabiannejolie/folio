@@ -1,8 +1,11 @@
 // Small things every part of the interface uses.
+import { tr } from './i18n.js';
 import { ICON } from './icons.js';
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+export const books = (n) => `${n} ${n === 1 ? tr('book') : tr('books')}`;
 
 /** A slider's track fills up to its value. */
 export const fill = (r) => r.style.setProperty('--v', ((r.value - r.min) / (r.max - r.min || 1)).toFixed(4));

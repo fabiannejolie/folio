@@ -5,6 +5,7 @@
 import { tr } from './i18n.js';
 import { fromOf, leavesOf, pagesAt, spreadOf, startOf } from './leaves.js';
 import { openPdf, readOutline } from './pdfdoc.js';
+import { NUMS, pdfNames } from './text.js';
 import * as store from './store.js';
 import { followsWords, moveMarks } from './textmarks.js';
 
@@ -253,6 +254,7 @@ export async function resetBook(meta, choice, { ready = null, step = null } = {}
   const { at: _, ...said } = meta.text;
   let gone = null;
   let doc = null;
+  let labels = null;
   try {
     doc = await openPdf(made.pdf.slice());
     gone = await carry({ meta, marks, blob: old.blob, map: old.map }, { doc, map: made.map, rtl: made.rtl, pages: made.pages });
@@ -261,6 +263,7 @@ export async function resetBook(meta, choice, { ready = null, step = null } = {}
     meta.pageH = vp.height;
     meta.aspect = vp.width / vp.height;
     meta.outline = (await readOutline(doc)).slice(0, 400);
+    labels = await pdfNames(doc);
   } finally {
     if (doc) doc.destroy();
   }
@@ -272,7 +275,8 @@ export async function resetBook(meta, choice, { ready = null, step = null } = {}
   if (Object.keys(gone.flagNames).length) meta.flagNames = gone.flagNames;
   else delete meta.flagNames;
   meta.flagLooks = gone.flagLooks;
-  for (const k of ['side', 'near', 'nums', 'own', 'from']) delete meta[k];
+  for (const k of ['side', 'near', 'back', 'nums', 'own', 'from']) delete meta[k];
+  if (labels) meta.nums = { v: NUMS, labels };
   meta.size = pdf.size;
   meta.text = { ...saidOf(made, choice, said), at: gone.at };
   await store.resetBook(meta, pdf, { src: old.src, srcName: old.srcName, map: made.map }, gone.marks);

@@ -44,7 +44,7 @@ const keyOf = (meta) => hash(meta.fingerprint || meta.id);
 const jsonOf = (x) => new Blob([JSON.stringify(x)], { type: 'application/json' });
 
 /** What a book is added with on another device; what has an entry of its own, or is this device's own business, is not in it. */
-const OWN = new Set(['id', 'title', 'author', 'look', 'own', 'order', 'addedAt', 'shelf', 'shelfName', 'section', 'spread', 'side', 'near', 'bookmarks', 'flagNames', 'openedAt', 'from', 'paper', 'turns', 'handled']);
+const OWN = new Set(['id', 'title', 'author', 'look', 'own', 'order', 'addedAt', 'shelf', 'shelfName', 'section', 'spread', 'side', 'near', 'back', 'bookmarks', 'flagNames', 'openedAt', 'from', 'paper', 'turns', 'handled']);
 const madeOf = (meta) => {
   if (meta.turned) flip((meta = { ...meta })); // (as the PDF is; which way it is read has an entry of its own)
   return { ...Object.fromEntries(Object.entries(meta).filter(([k]) => !OWN.has(k))), fingerprint: meta.fingerprint || meta.id };
@@ -385,6 +385,7 @@ export class Sync {
     const pages = apply(marks, want.marks, meta);
     const moved = want.meta.spread !== (meta.spread || 0) || (want.meta.side != null && meta.side != null && want.meta.side !== meta.side);
     if (!moved) delete want.meta.side; // (seen as one page or as two: this device's own business)
+    if (moved && !open) want.meta.back = undefined; // (the way back was from the place it had here)
     const news = Object.fromEntries(Object.entries(want.meta).filter(([k, v]) => !equal(meta[k], v)));
     if (Object.keys(news).length) {
       for (const m of new Set([meta, ...app.metas.filter((x) => x.id === meta.id)])) assign(m, news);
@@ -394,12 +395,7 @@ export class Sync {
     if (open) {
       r.ink.adopt(pages);
       r.syncFlags();
-      if (moved) {
-        if (r.finger) {
-          r.finger = { s: want.meta.spread, side: want.meta.side ?? 0, spot: null };
-          r.syncFinger();
-        } else r.goToSpread(want.meta.spread, want.meta.side ?? 0);
-      }
+      if (moved) r.goToSpread(want.meta.spread, want.meta.side ?? 0);
       r.updateBar();
     } else {
       for (const [page, strokes] of pages) await store.putMarks(meta.id, page, strokes);
@@ -495,7 +491,7 @@ export class Sync {
     for (const [k, v] of Object.entries(rest)) if (/^[mb]:/.test(k) && e[k]?.[1] == null) e[k] = [at, v];
     const next = { ...st, e };
     const whole = bookOf(next, 1);
-    for (const k of ['rtl', 'from', 'side', 'near', 'nums', 'own']) delete meta[k];
+    for (const k of ['rtl', 'from', 'side', 'near', 'back', 'nums', 'own']) delete meta[k];
     assign(meta, { ...said, ...whole.meta });
     await store.resetBook(meta, theirs.blob, { src: own.src, srcName: own.srcName, map: theirs.map }, whole.marks);
     this.touched = true;

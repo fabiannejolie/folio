@@ -4,16 +4,17 @@
 import { tr } from './i18n.js';
 import { ESCAN_V, comoLivro, daDireita, examinar, partes } from './escan.js';
 import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_V } from './pdfdoc.js';
+import { NUMS, pdfNames } from './text.js';
 import { chooseLook } from './textures.js';
 import { estreiaDoLivro } from './paper.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
 import { drawText, handReady } from './handtext.js';
 import { fromFor, leavesOf, realPage, startOf } from './leaves.js';
-import { NUMS } from './words.js';
 import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
 import { telaGerada } from './capas.js';
+import { loadPdf } from './pdfcrypt.js';
 import { coverOf, isText, newChoice, printOf, saidOf, typeset } from './textbook.js';
 
 export function newId() {
@@ -115,6 +116,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       else if (analysis.text) meta.cut = 1; // (should you want it on the outside, it is still there to read)
       else if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
+      if (!avesso) await namePages(meta, doc);
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
       known.add(fp);
       added.push(meta);
@@ -140,6 +142,12 @@ async function cameFrom(meta, about) {
 }
 
 const isPdf = (f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
+
+/** What the file itself calls its pages; where it doesn't say, the numbers printed on them are read when it's opened (words.js). */
+async function namePages(meta, doc) {
+  const labels = await pdfNames(doc);
+  if (labels) meta.nums = { v: NUMS, labels };
+}
 
 /** A text or an EPUB becomes a book: → { meta, pdf, cover (Blobs), made (what it is kept with) }. */
 export async function makeBook(file, buf, fingerprint, step) {
@@ -188,6 +196,7 @@ export async function makeBook(file, buf, fingerprint, step) {
       ...(made.rtl ? { rtl: true } : {}),
     };
     meta.spread = startOf(meta);
+    await namePages(meta, doc);
     return { meta, pdf, cover: coverBlob, made: { src, srcName: file.name, map: made.map } };
   } finally {
     doc.destroy();
@@ -333,17 +342,21 @@ async function textPicture(s, W, H) {
 }
 
 export async function exportAnnotated(meta) {
-  const { PDFDocument, PDFName, ReadingDirection, rgb, radians, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const lib = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const { PDFDocument, PDFName, ReadingDirection, rgb, radians, BlendMode } = lib;
   const blob = await store.getFile(meta.id);
   if (!blob) throw new Error(tr('The PDF file is missing.'));
   const bytes = await blob.arrayBuffer();
   const marks = await store.getMarks(meta.id);
   const d = bookDims(meta.pages, meta.aspect);
   const boxAspect = d.Wp / d.Hp;
-  let pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
-  // (a protected PDF can be read here but not written anew: its pages go in as pictures)
-  const fotos = pdf.isEncrypted;
-  if (fotos) pdf = await emFotos(PDFDocument, bytes);
+  // (one that can be read here but not written anew: its pages go in as pictures)
+  let fotos = false;
+  const pdf = await loadPdf(lib, bytes).catch((err) => {
+    console.warn('export', err);
+    fotos = true;
+    return emFotos(PDFDocument, bytes);
+  });
   let count = 0;
   const { dupla, avesso } = meta.escan || {};
   const P = partes(dupla, pdf.getPageCount(), avesso); // (duas páginas do livro numa do PDF: escan.js)
