@@ -61,6 +61,16 @@ test('books open from the file manager, and everything is there after a restart'
     return window.ranInline;
   }), undefined);
 
+  // the catalogue's lists are as they were made (Windows ends lines its own way), and what is found has a clean address
+  const lists = await app.page.evaluate(async () => {
+    const names = ['standard', 'gutenberg', 'idealism', 'perseus', 'greeklibrary', 'eulogikon'];
+    const changed = [];
+    for (const n of names) if ((await (await fetch(`/assets/catalogue/${n}.txt`)).text()).includes('\r')) changed.push(n);
+    const { rows } = await (await import('/js/catalogue.js')).search({ words: 'red house mystery', lib: 'standard' });
+    return { changed, key: rows[0].key };
+  });
+  assert.deepEqual(lists, { changed: [], key: 'a-a-milne_the-red-house-mystery' });
+
   // a mark made just before the window closes is kept
   await app.page.evaluate(async (book) => {
     const store = await import('/js/store.js');

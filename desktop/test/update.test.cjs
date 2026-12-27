@@ -96,7 +96,13 @@ test('a new version takes the place of the old one', { timeout: 540000 }, async 
     return execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item '${exe}').VersionInfo.ProductVersion`]).toString().startsWith('0.0.2');
   };
   await until('the update to be in place', async () => installed());
-  if (WINDOWS) await until('the installer to end', async () => !/Folio-0\.0\.2|installer/i.test(execFileSync('tasklist').toString()));
+  // (Folio's own, and the old version's uninstaller; not TrustedInstaller.exe, which is Windows itself at work)
+  const installing = () => execFileSync('tasklist').toString().split(/\r?\n/).filter((l) => /^Folio-0\.0\.2|uninstaller|^Un_/i.test(l));
+  if (WINDOWS)
+    await until('the installer to end', async () => !installing().length).catch((err) => {
+      console.log('Still running:', installing());
+      throw err;
+    });
 
   app = await start(FOLIO);
   assert.equal(await versionOf(app.page), '0.0.2');

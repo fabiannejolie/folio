@@ -27,4 +27,17 @@ export function typing(field, enter = () => field.blur()) {
 }
 
 /** A field to search with, as it stands in a panel's head. */
-export const field = (id, name, value = '') => `<label class="find">${ICON.loupe}<input type="search" id="${id}" value="${esc(value)}" aria-label="${name}" placeholder="" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><span class="n" aria-live="polite"></span></label>`;
+export const field = (id, name, value = '') => `<label class="find">${ICON.loupe}<input type="search" id="${id}" value="${esc(value)}" aria-label="${name}" placeholder="" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><span class="n" aria-live="polite"></span><button type="button" class="x" aria-label="${tr('Clear')}" title="${tr('Clear')}" hidden>${ICON.close}</button></label>`;
+/** … its × empties it. */
+export function clearing(input) {
+  const x = input.parentElement.querySelector('.x');
+  const show = () => (x.hidden = !input.value);
+  input.addEventListener('input', show);
+  x.addEventListener('click', (e) => {
+    e.preventDefault();
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  });
+  show();
+}

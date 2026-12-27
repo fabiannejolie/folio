@@ -53,6 +53,7 @@ const _d = new THREE.Vector3();
 const _x = new THREE.Vector3();
 const _y = new THREE.Vector3();
 
+const REACH = 0.15; // by lamplight every spot of an open page has at least about this much of full day
 const NIGHT_PRINT = 1.7; // dark pages by lamplight: their print this much brighter than by day
 const GLOOM = 0.22; // the day that is left in the room when the candle has burned down …
 const EMBER = [1.16, 0.95, 0.68]; // … and its colour: warm, as eyes used to the candle see it
@@ -275,6 +276,7 @@ export class Lighting {
     }
     const K = NIGHT_PRINT - 1;
     lightUniforms.nightK.value = 1 + K * Math.max(1.7 * this.gloom, ...lit.map((s) => (s.day ? 0 : s.dim)));
+    lightUniforms.reach.value = REACH * smoothstep(0.7, 1, this.at) * Math.max(this.gloom, ...lit.map((s) => (s.day ? 0 : 1)), 0);
     // the pages turn dark as the book opens, and back as it closes
     const dusk = this.store.dark ? smoothstep(0.35, 0.9, this.at) : 0;
     const D = lightUniforms.dusk;

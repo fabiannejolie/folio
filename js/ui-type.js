@@ -18,7 +18,7 @@ const NAMES = {
   critical: tr('Critical'),
   antique: tr('Antique'),
   press: tr('Fine press'),
-  roll: [tr('Papyrus roll'), 'c. 100'],
+  roll: [tr('Papyrus roll'), 'c. 150'],
   eadui: [tr('English scribe'), 'c. 1020'],
   gutenberg: ['Gutenberg', '1455'],
   alcala: ['Alcalá', '1514'],

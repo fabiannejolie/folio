@@ -62,6 +62,9 @@ export function authorName(a) {
   if (!full) return null;
   const words = full.replace(/\s+/g, ' ').split(' ').filter((w) => !SUFFIX.test(w));
   if (words.length === 1) return { surname: words[0], display: words[0], full };
+  // (“Lucian of Samosata”, “Pliny the Elder”: that isn't a family)
+  const by = words.findIndex((w, k) => k > 0 && /^(?:of|the)$/i.test(w));
+  if (by > 0) return { surname: words[by - 1], display: words.slice(0, by).join(' '), full };
   let i = words.length - 1;
   let display = words[i];
   while (i > 1 && PARTICLE.has(words[i - 1].toLowerCase())) display = `${words[--i]} ${display}`;

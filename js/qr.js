@@ -30,7 +30,9 @@ function nosso(img) {
 }
 
 /** Os QR codes da imagem de uma página: [{ texto, x0, y0, x1, y1 }] (0 … 1). A imagem é copiada já; depois pode sumir. */
-export function lerQRs(canvas) {
+export async function lerQRs(canvas) {
+  // (o pintor manda só os pontos, sem canvas: painter.js)
+  if (canvas.data) canvas = await createImageBitmap(new ImageData(canvas.data, canvas.width, canvas.height));
   const k = Math.min(1, LADO / Math.max(canvas.width, canvas.height));
   const c = document.createElement('canvas');
   c.width = Math.round(canvas.width * k);
@@ -39,13 +41,12 @@ export function lerQRs(canvas) {
   x.fillStyle = '#fff';
   x.fillRect(0, 0, c.width, c.height);
   x.drawImage(canvas, 0, 0, c.width, c.height);
-  return (async () => {
-    const d = await detector();
-    const achados = d ? (await d.detect(c)).map((q) => ({ texto: q.rawValue, pontos: q.cornerPoints.map((p) => [p.x, p.y]) })) : await nosso(x.getImageData(0, 0, c.width, c.height));
-    return achados.filter((q) => q.texto).map(({ texto, pontos }) => {
-      const xs = pontos.map((p) => p[0] / c.width);
-      const ys = pontos.map((p) => p[1] / c.height);
-      return { texto, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-    });
-  })();
+  if (canvas.close) canvas.close();
+  const d = await detector();
+  const achados = d ? (await d.detect(c)).map((q) => ({ texto: q.rawValue, pontos: q.cornerPoints.map((p) => [p.x, p.y]) })) : await nosso(x.getImageData(0, 0, c.width, c.height));
+  return achados.filter((q) => q.texto).map(({ texto, pontos }) => {
+    const xs = pontos.map((p) => p[0] / c.width);
+    const ys = pontos.map((p) => p[1] / c.height);
+    return { texto, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  });
 }

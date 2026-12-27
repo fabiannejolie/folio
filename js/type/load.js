@@ -87,5 +87,6 @@ export async function prepare(look, story, { bin, text }) {
     const langs = new Set([story.lang, story.greek || greek ? 'grc' : null].filter(Boolean));
     for (const l of langs) pats.set(l, await hyphensFor(l, (x) => text('hyph-' + x)));
   }
-  return { type: new Case({ r, i, b, d, db, greek, greekScale: f.greekScale, init, spare, han: song, kai, plain: f.plain, holes: f.holes, roman: f.roman, mono: f.mono, chinese: !!story.han }), hyphens: (l) => pats.get(l) || null };
+  const antiqua = f.antiqua ? await maybe(f.antiqua) : null;
+  return { type: new Case({ r, antiqua, typed: !!look.typed, i, b, d, db, greek, greekScale: f.greekScale, init, spare, han: song, kai, plain: f.plain, holes: f.holes, roman: f.roman, mono: f.mono, chinese: !!story.han }), hyphens: (l) => pats.get(l) || null };
 }

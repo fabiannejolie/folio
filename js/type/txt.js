@@ -7,7 +7,7 @@
 // line was full; where it would, the line was ended on purpose: verse, a list, an address.
 
 import { I, B, SC, SUP, LNUM, WIDE } from './faces.js';
-import { closeUp, gatherNotes, noEnd, noSmallPrint, oldPages, slanted, underscored } from './gather.js';
+import { closeUp, gatherNotes, noEnd, noSmallPrint, noTitleLines, oldPages, slanted, underscored } from './gather.js';
 import { isMarkdown, readMd } from './md.js';
 import { SPEAKS, asPlay, capitals, fromRows, markSpeakers } from './plays.js';
 import { counted, fromReferences, isNotes } from './prose.js';
@@ -1167,6 +1167,7 @@ function done(story) {
   noSmallPrint(story);
   gatherNotes(story);
   closeUp(story);
+  noTitleLines(story);
   slanted(story);
   oldPages(story);
   noEnd(story);

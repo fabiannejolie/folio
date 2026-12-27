@@ -10,7 +10,7 @@ import { Numbers } from './text.js';
 export const K = 1.75; // o tamanho dos recortes no livro, contra o do desenho
 export const DENTRO = 0.36; // e quanto dele entra a mais pelo livro, na medida do desenho (o resto do pé já entrava)
 // how far a flag sticks out of the book, and how far a tap raises it (cm)
-export const FLAG = { H: (1.82 - DENTRO) * K, LIFT: 0.7 };
+export const FLAG = { H: (1.82 - DENTRO) * K, W: 1.4 * K, LIFT: 0.7 };
 const PHI = 0.6180339887;
 const TIRAS = new Set(['tira', 'fita', 'lapis']);
 

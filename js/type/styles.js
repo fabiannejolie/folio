@@ -207,7 +207,7 @@ const RED = [0.6, 0.13, 0.08];
 const plainHeads = { lower: true, top: 20, head: 'none', front: 'none', running: true, breakMark: 'none', indent: 0, folioLining: true, headStyle: { size: 1 }, opening: { title: { size: 1.3, after: 1 }, number: { size: 1 }, sink: 0, after: 1 } };
 
 export const CURIOS = {
-  // a book roll of about AD 100: capitals, one after another, in narrow columns
+  // a book roll of the second century, in the hand of the Hawara Homer: capitals, one after another, in narrow columns
   roll: {
     ...base,
     ...plainHeads,
@@ -355,7 +355,7 @@ export const CURIOS = {
   fraktur: {
     ...base,
     suits: german,
-    faces: { r: 'fraktur-r', greek: 'didot-r', greekScale: 1.1 },
+    faces: { r: 'fraktur-r', antiqua: 'modern-r', greek: 'didot-r', greekScale: 1.1 },
     typeName: 'Fraktur',
     noCaps: true,
     page: [120, 188],

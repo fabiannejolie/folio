@@ -188,6 +188,7 @@ body[data-mode='reading'] .cap,
 #details-btn[aria-pressed='true'],
 #now-btn[aria-pressed='true'],
 #rb-mag[aria-pressed='true'],
+
 .toggle[aria-pressed='true'] {
   background: var(--fill2);
 }
@@ -196,7 +197,12 @@ body[data-mode='reading'] .cap,
   .btn:hover,
   .menu button:hover,
   .rows button:hover {
-    background: var(--fill);
+    background: color-mix(in srgb, var(--fg) 11%, transparent);
+  }
+  .dot:hover,
+  .cloths button:hover,
+  .kinds .pic:hover {
+    transform: scale(1.06);
   }
 }
 #rb-bookmark[aria-pressed='true'] {
@@ -327,6 +333,7 @@ body[data-mode='shelf'] #bar-name {
   width: 20px;
   height: 20px;
 }
+
 /* the tools stand in the tray, points up; the one in hand is drawn out of it */
 .tray-tools {
   display: flex;
@@ -338,6 +345,11 @@ body[data-mode='shelf'] #bar-name {
   position: relative;
   width: 50px;
   height: 62px;
+}
+/* (they are cut off at the tray's foot: so would a frame round them be) */
+.tray-tools button:focus-visible {
+  outline-offset: -5px;
+  border-radius: 16px;
 }
 .tray-tools canvas,
 #tray-mini canvas {
@@ -358,14 +370,7 @@ body[data-mode='shelf'] #bar-name {
 .tray-tools [aria-pressed='true'] canvas {
   transform: translateY(-17px);
 }
-.tray-tools button.pulse canvas {
-  animation: pulse 0.7s ease-in-out 3;
-}
-@keyframes pulse {
-  50% {
-    transform: translateY(-25px);
-  }
-}
+
 body[data-night] .tray-tools canvas,
 body[data-theme='dark'] .tray-tools canvas,
 body[data-night] #tray-mini canvas,
@@ -535,10 +540,22 @@ body[data-mode='reading'][data-chrome='hidden'][data-tool] #tray-mini {
   border-radius: 9px;
 }
 .dot {
+  position: relative;
   width: 34px;
   height: 34px;
   border-radius: 50%;
+  transition: transform 0.15s ease;
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.28);
+}
+/* (what is small to look at is as large to touch as the rest) */
+.dot::after,
+.switch::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.switch::before {
+  inset: -6px 0;
 }
 body[data-theme='dark'] .dot,
 body[data-theme='color'] .dot,
@@ -596,8 +613,8 @@ input[type='range'] {
   flex: 1;
   width: 100%;
   min-width: 0;
-  height: 34px;
-  margin: 0;
+  height: 44px;
+  margin: -5px 0;
   background: none;
   touch-action: pan-y;
   --tr: linear-gradient(90deg, color-mix(in srgb, var(--fg) 72%, transparent) calc(13px + (100% - 26px) * var(--v, 0)), var(--fill2) 0);
@@ -780,6 +797,10 @@ input[type='range']::-moz-range-thumb {
   z-index: 13;
   --from: 5px;
 }
+#picked.beside {
+  flex-direction: column;
+  padding: 3px 0;
+}
 #writing-bar[hidden],
 #picked[hidden] {
   display: none;
@@ -790,6 +811,40 @@ input[type='range']::-moz-range-thumb {
   height: 24px;
   border-radius: 12px;
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+}
+
+/* ------------------------------------------------------------------ typing on the page: a caret, and the field nobody sees */
+#note-in {
+  position: fixed;
+  width: 2px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  pointer-events: none;
+  font-size: 16px; /* (smaller, and a tablet would zoom in) */
+  z-index: 5;
+}
+#caret {
+  position: fixed;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  transform-origin: 50% 0;
+  pointer-events: none;
+  z-index: 5;
+  animation: caret 1.1s steps(1) infinite;
+}
+#caret[hidden],
+#note-in[hidden] {
+  display: none;
+}
+@keyframes caret {
+  55% {
+    opacity: 0;
+  }
 }
 
 /* ------------------------------------------------------------------ the tool in hand */
@@ -984,6 +1039,17 @@ input[type='range']::-moz-range-thumb {
 }
 .find input::-webkit-search-cancel-button {
   display: none;
+}
+.find .x {
+  flex: none;
+  width: 36px;
+  height: 44px;
+  margin-right: -10px;
+  color: var(--text2);
+}
+.find .x svg {
+  width: 16px;
+  height: 16px;
 }
 .find:focus-within {
   box-shadow: inset 0 0 0 1.5px var(--fill2);
@@ -1417,6 +1483,23 @@ input[type='range']::-moz-range-thumb {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* a list to choose from, under an icon */
+.onto {
+  position: relative;
+}
+.onto[hidden] {
+  display: none;
+}
+.onto select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+  cursor: pointer;
 }
 .confirm {
   display: flex;

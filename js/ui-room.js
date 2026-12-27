@@ -71,6 +71,8 @@ export class RoomUI {
     });
     $('lp-dark').addEventListener('click', () => {
       L().dark = !L().dark;
+      this.app.ownWall = false;
+      this.app.reTheme();
       this.syncLight(L());
     });
 

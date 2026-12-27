@@ -57,6 +57,7 @@ export class UI {
     on('rb-bookmark', () => r().toggleBookmark());
     on('rb-cartela', () => this.alternarCartela());
     on('rb-back', () => r().returnToFinger());
+
     on('rb-undo', () => r().undo());
     on('rb-redo', () => r().undo(true));
     on('rb-mag', () => this.app.toggleMagnifier());
@@ -270,6 +271,7 @@ export class UI {
     this.closePopovers();
     $('tray').hidden = !on;
     this.syncName();
+    this.lasting = on && !this.rato; // (a book just opened: the bars wait for the first page you turn)
     if (on && this.rato) this.setChrome(false);
     else this.pokeChrome();
   }
@@ -346,12 +348,13 @@ export class UI {
     }
     this.setChrome(true);
     clearTimeout(this.chromeT);
-    if (this.reading) this.chromeT = setTimeout(() => this.restChrome(), ms);
+    if (this.reading && !this.lasting) this.chromeT = setTimeout(() => this.restChrome(), ms);
   }
 
   /** Let the bars fade now, unless something holds them. */
   restChrome() {
     clearTimeout(this.chromeT);
+    this.lasting = false;
     if (!this.reading) return this.setChrome(true);
     if (this.chromeHeld()) this.chromeT = setTimeout(() => this.restChrome(), 1200);
     else this.setChrome(false);
@@ -361,6 +364,7 @@ export class UI {
     if (this.chromeHidden) this.pokeChrome();
     else if (!this.chromeHeld()) {
       clearTimeout(this.chromeT);
+      this.lasting = false;
       this.setChrome(false);
     }
   }
@@ -375,6 +379,7 @@ export class UI {
   writing() {
     this.closePopovers();
     clearTimeout(this.chromeT);
+    this.lasting = false;
     this.setChrome(false);
   }
 
@@ -430,6 +435,7 @@ export class UI {
     if (!this.pop('goto', force)) return;
     this.syncGoto();
     this.placePop();
+    if (!this.app.isTouch) $('goto-num').focus({ preventScroll: true }); // (on a tablet its keyboard would cover half the page)
   }
 
   syncGoto() {
@@ -536,6 +542,31 @@ export class UI {
         this.toastT = setTimeout(() => this.hideToast(), ms);
       }
     });
+  }
+
+  /** Something large was done (`sign` shows what, `name` says it): a moment to take it back. */
+  undoable(sign, name, undo) {
+    const t = $('toast');
+    this.toast('', 9000);
+    const said = t.firstElementChild;
+    said.innerHTML = `<span class="bin" role="img" aria-label="${esc(name)}">${sign}</span>`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    setIcon(b, 'undo', tr('Bring back'));
+    t.append(b);
+    t.classList.add('offer');
+    this.taken = (yes) => {
+      this.taken = null;
+      b.remove();
+      t.classList.remove('offer');
+      if (!yes) return;
+      this.hideToast();
+      undo();
+    };
+    b.addEventListener('click', () => this.taken && this.taken(true));
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => this.hideToast(), 9000);
   }
 
   nudge(which) {

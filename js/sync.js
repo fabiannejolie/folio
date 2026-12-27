@@ -280,7 +280,7 @@ export class Sync {
   busy(id) {
     if (this.app.setting) return true;
     const r = this.app.reader;
-    return this.open(id) && !(r.phase === 'reading' && r.ink?.loaded && !r.held && !r.ink.live && !r.ink.lifted && !r.texting.open && !r.flights.length && !r.fan && !r.lifted);
+    return this.open(id) && !(r.phase === 'reading' && r.ink?.loaded && !r.held && !r.ink.live && !r.ink.lifted && !r.texting.open && !r.note && !r.flights.length && !r.fan && !r.lifted);
   }
   later(id) {
     this.dirty.add(id);

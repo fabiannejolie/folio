@@ -8,7 +8,7 @@ import { bendLeaf, uncurled } from './bend.js';
 import { bindingMaps } from './binding.js';
 import { bookDims } from './book3d.js';
 import { BookLight } from './booklight.js';
-import { dressOpenBook, openBookMaterials, ownLight } from './bookmats.js';
+import { dressOpenBook, fitPages, openBookMaterials, ownLight } from './bookmats.js';
 import { Leaf } from './leaf.js';
 import { OpenBook } from './openbook.js';
 import { applyPaper, resolvePaper } from './paper.js';
@@ -48,7 +48,7 @@ export class LivroDic {
     const { d: dele } = app.reader;
     if (!this.model) {
       const { paper, edges } = app.shared;
-      this.paper = { ...paper, u: null, skin: { value: null }, cockle: paper.cockle, near: paper.near, far: paper.far };
+      this.paper = { ...paper, u: null, skin: { value: null }, pages: null, fitted: null, ready: null };
       this.model = new OpenBook(openBookMaterials(edges, { over: true }), U);
       this.model.table.mesh.renderOrder = -1;
       for (const m of Object.values(this.model.mats)) Object.assign(m.uniforms, U);
@@ -71,8 +71,7 @@ export class LivroDic {
     const leaf = this.sobras.pop() || new Leaf(this.paper);
     if (!leaf.minha) {
       leaf.minha = true;
-      Object.assign(leaf.restMat.uniforms, this.U);
-      Object.assign(leaf.airMat.uniforms, this.U);
+      for (const m of [...leaf.restMat, ...leaf.airMat]) Object.assign(m.uniforms, this.U);
     }
     leaf.become((this.conta = (this.conta || 0) + 1));
     leaf.setPast(null, 0.05);
@@ -293,6 +292,7 @@ export class LivroDic {
     if (!this.aberto) return;
     this.iluminar();
     this.app.palette.under(this.model.mats.table.uniforms);
+    fitPages(this.paper);
     if (this.folhasNoAr.length || this.voou) this.model.fly(renderer, this.folhasNoAr);
     this.voou = this.folhasNoAr.length > 0;
     const g = this.grupo;

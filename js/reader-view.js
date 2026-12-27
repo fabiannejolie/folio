@@ -33,6 +33,10 @@ export class View {
   }
 
   /** One page at a time? */
+  /** As close as it goes: four times what there is to see at rest, both pages or the one. */
+  get closest() {
+    return 4 * (this.alone && !this.both ? this.alone : 1);
+  }
   get solo() {
     return this.alone > 0 && !this.both && this.phase === 'reading';
   }
@@ -86,6 +90,35 @@ export class View {
     if (!this.alone) this.both = false;
     this.side = this.sideOf(this.s, this.side);
     this.setRest();
+    this.placeFlags();
+  }
+
+  /**
+   * Where the flags stand along the pages' heads (`at`, 0 at the spine): each at its own place (`u`); but with one page filling
+   * the screen, not under the buttons up there, whichever side it comes to lie on.
+   */
+  placeFlags() {
+    const { app, flags } = this;
+    if (!flags) return;
+    for (const f of flags) f.at = f.u;
+    if (!this.alone || !flags.length) return;
+    const p = this.pageAt(1, this.alone);
+    const half = (0.5 * FLAG.W + 0.1) * p.cm + 12;
+    const buttons = [...document.querySelectorAll('#bar > :not([hidden])')].map((b) => b.getBoundingClientRect());
+    const free = (u) =>
+      [u - 0.5, 0.5 - u].every((k) => {
+        const x = app.width / 2 + k * p.w;
+        return buttons.every((b) => x + half < b.left || x - half > b.right);
+      });
+    const taken = [];
+    for (const f of flags) {
+      if (!free(f.u)) {
+        let best = null;
+        for (let u = 0.04; u < 0.97; u += 0.01) if (free(u) && taken.every((t) => Math.abs(t - u) * p.w > 2 * half) && (best === null || Math.abs(u - f.u) < Math.abs(best - f.u))) best = u;
+        if (best !== null) f.at = best;
+      }
+      taken.push(f.at);
+    }
   }
 
   /** The side of spread s there is a page on: the one asked for, if it has one. */
@@ -245,7 +278,7 @@ export class View {
   toSpot({ side, u, v, cm }, whole = false) {
     if (whole) {
       let z = this.zoomTarget;
-      for (let i = 0; i < 3; i++) z = clamp((z * cm) / this.pageAt(side, z).cm, 1, 4);
+      for (let i = 0; i < 3; i++) z = clamp((z * cm) / this.pageAt(side, z).cm, 1, this.closest);
       if (this.alone) {
         this.both = false;
         this.side = this.sideOf(this.s, side);
@@ -481,7 +514,7 @@ export class View {
   /** The zoom a step of `k` leads to; past the whole book or a page's own size, in or out, it stops there first. */
   zoomStep(k) {
     const z0 = this.zoomTarget;
-    const z1 = clamp(z0 * k, ZOOM.min, ZOOM.max);
+    const z1 = clamp(z0 * k, ZOOM.min, this.closest);
     if (this.alone) {
       if (!this.both && z1 < this.alone * 0.999) {
         if (z0 > this.alone * 1.001) return this.alone;

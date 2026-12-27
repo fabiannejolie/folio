@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { LV, NR } from './airleaf.js';
 import { clamp } from './anim.js';
 import { NARC, STATIONS } from './block.js';
-import { TOOL_KIND, inkSettings, makeStroke } from './ink.js';
+import { MARKER_COLORS, TOOL_KIND, inkSettings, makeStroke } from './ink.js';
 import { firstInside, realPage } from './leaves.js';
 import { NUMS, pdfNames, plain, printedNumbers, BookText, Numbers, boxes, letterAt, wordAt } from './text.js';
 import * as store from './store.js';
@@ -88,6 +88,23 @@ export function wordsUnder(t, s) {
     if (a >= 0) out.push(t.str.slice(a, b));
   }
   return plain(out.join('\n'));
+}
+
+/** Where a page's own text begins and ends (letters of it): without a running head, a page number or a note's far foot. */
+function bodyOf(t) {
+  const all = t.lines.filter((l) => l.b > l.a);
+  if (!all.length) return [0, 0];
+  // (by where they stand: in the file a page number may well come first)
+  let ls = all.slice().sort((a, b) => a.base - b.base);
+  if (ls.length >= 6 && !ls[0].down) {
+    const gap = (i) => ls[i + 1].base - ls[i].base;
+    const gaps = ls.slice(1).map((_, i) => gap(i)).filter((g) => g > 0.2 * ls[0].h);
+    const usual = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 3)] || 0;
+    const last = ls.length - 1;
+    const foot = gap(last - 1) > 1.5 * usual && ls[last].x1 - ls[last].x0 < 0.3;
+    ls = ls.slice(gap(0) > 1.5 * usual ? 1 : 0, foot ? last : last + 1);
+  }
+  return [Math.min(...ls.map((l) => l.a)), Math.max(...ls.map((l) => l.b))];
 }
 
 export class Words {
@@ -348,7 +365,7 @@ export class Words {
 
   /** What is picked up as the screen shows it: { l, r, t, b }, or null. */
   pickedBox() {
-    const P = this.picked;
+    const P = this.picked || this.lit;
     if (!P) return null;
     const out = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
     for (const w of P.wash)
@@ -360,6 +377,15 @@ export class Words {
         out.t = Math.min(out.t, q[1]);
         out.b = Math.max(out.b, q[1]);
       }
+    if (P === this.lit) {
+      // which margin, and where the text ends there
+      const t = this.text.words(P.page);
+      const right = this.sideWith(P.page) === 1;
+      const text = t ? t.lines.map((l) => (right ? l.x1 : l.x0)).sort((a, b) => a - b) : [];
+      const u = text.length ? text[right ? text.length - 1 : 0] : right ? 0.88 : 0.12;
+      const q = this.pagePx(P.page, u, (P.wash[0].y0 + P.wash[0].y1) / 2);
+      if (q) Object.assign(out, { side: right ? 1 : -1, edge: q[0] });
+    }
     return out;
   }
 
@@ -385,7 +411,44 @@ export class Words {
     this.updateBar();
   }
 
+  // =============================================================== a highlight, tapped
+  /** Is there one under (x, y)? Then what can be done with it stands over it. */
+  tapLit(x, y) {
+    const hit = !this.tool && this.ink && this.hitPage(x, y);
+    const note = hit && this.ink.litAt(hit.page, hit.u, hit.v);
+    if (!note) return false;
+    this.text.words(hit.page);
+    const dye = MARKER_COLORS.find((c) => c.rgb.join() === (note.color || []).join()) || MARKER_COLORS[0];
+    this.lit = { page: hit.page, strokes: note.strokes, dye, wash: [note] };
+    this.app.ui.showPicked();
+    return true;
+  }
+
+  litText() {
+    const t = this.lit && this.text.words(this.lit.page);
+    return t ? plain(this.lit.strokes.map((s) => (s.t != null ? s.t : wordsUnder(t, s))).filter(Boolean).join(' ')) : '';
+  }
+
+  /** Another colour for it (null: it goes). However many it went through: one thing to undo. */
+  dye(color) {
+    const L = this.lit;
+    if (!L) return;
+    if (!color) this.dropPicked();
+    const as = color && L.strokes.map((s) => ({ ...s, c: color.rgb, a: color.a * (s.a / L.dye.a || 1) }));
+    this.ink.swapStrokes(L.page, L.strokes, as);
+    if (color) {
+      Object.assign(L, { strokes: as, dye: color });
+      this.app.ui.showPicked();
+    }
+    this.updateBar();
+  }
+
   dropPicked() {
+    if (this.note) this.endNote();
+    if (this.lit) {
+      this.lit = null;
+      this.app.ui.hidePicked();
+    }
     if (!this.picked) return;
     this.picked = null;
     if (this.ink) this.ink.setOver(null);
@@ -405,8 +468,12 @@ export class Words {
     return true;
   }
 
-  followTo(u, v) {
+  /** page: the one the pointer is on; on the other one of the two, the highlight goes on there, as one reads. */
+  followTo(u, v, page = this.follow.page) {
     const F = this.follow;
+    if (page !== F.page) return this.followOver(u, v, page);
+    this.ink.setOver(null, 'beside');
+    F.also = null;
     const at = letterAt(F.t, u, v, Infinity, F.line);
     if (!at) return;
     F.line = at.line;
@@ -427,11 +494,32 @@ export class Words {
     this.app.invalidate();
   }
 
+  followOver(u, v, page) {
+    const F = this.follow;
+    const t = this.text && this.text.words(page);
+    const at = t && letterAt(t, u, v, Infinity, F.beside === page ? F.line2 : null);
+    if (!at) return;
+    F.beside = page;
+    F.line2 = at.line;
+    const w = wordAt(t, at.i) || [at.i, at.i + 1];
+    const { left, right } = this.spreadPages();
+    const on = F.page === (this.meta.rtl ? right : left); // (it began on the one that's read first)
+    const [a0, b0] = bodyOf(F.t);
+    const [a1, b1] = bodyOf(t);
+    const strokes = (T, a, b) => (b > a ? boxes(T, a, b).map((x) => alongLine(T, x, this.tool)) : []);
+    F.strokes = on ? strokes(F.t, F.word[0], Math.max(F.word[1], b0)) : strokes(F.t, Math.min(F.word[0], a0), F.word[1]);
+    F.also = { page, strokes: on ? strokes(t, Math.min(a1, w[0]), w[1]) : strokes(t, w[0], Math.max(b1, w[1])) };
+    this.ink.setOver({ page: F.page, strokes: F.strokes });
+    this.ink.setOver(F.also.strokes.length ? { ...F.also } : null, 'beside');
+    this.app.invalidate();
+  }
+
   /** Lifted: the strokes stay. */
   followEnd(keep = true) {
     const F = this.follow;
     this.follow = null;
     this.ink.setOver(null);
-    if (F && keep) this.ink.addStrokes(F.page, F.strokes);
+    this.ink.setOver(null, 'beside');
+    if (F && keep) this.ink.addStrokes(F.page, F.strokes, F.also);
   }
 }

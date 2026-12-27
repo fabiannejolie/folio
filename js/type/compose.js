@@ -6,7 +6,7 @@
 // a compositor would, and only if none can be the page stays a line short. Notes stand at the foot, in smaller type, and
 // go on over the page if they are long.
 
-import { I, B, SC, UP, SUP, LNUM, WIDE, DISP, INIT, isHan } from './faces.js';
+import { I, B, SC, UP, SUP, LNUM, WIDE, DISP, INIT, ANTIQUA, isHan } from './faces.js';
 import { grounds, frame } from './grounds.js';
 import { nice } from './txt.js';
 import { greekHead, greekNames } from './greeknames.js';
@@ -48,9 +48,11 @@ export class Book {
   /** story, look (an edition with the reader's own changes), type: Case, hyphens: (lang) => Hyphens|null */
   constructor(story, look, type, hyphens) {
     this.fixed = new Map(); // (notes whose number is the same everywhere)
+    story = dashed(story);
     this.story = { ...story, blocks: this.arrange(story, look) };
     this.look = look;
     this.type = type;
+    type.noCaps = !!look.noCaps;
     this.hyphens = hyphens;
     this.tongue = (story.lang || 'en').split('-')[0];
     // read from the right: the whole book is set as if it were not, and printed the other way round (pdf.js, `turnRound`)
@@ -248,7 +250,9 @@ export class Book {
         at += 1;
         continue;
       }
-      const parts = (run.sec && look.unquoted ? '\u2060'.repeat(run.t.length) : this.dress(run.t, run.l)).split(/([ \t\n\r]+)/);
+      const abroad = type.antiqua && !isGreek(run.t) && (run.s & ANTIQUA || (run.l && !/^(?:de|gmh|goh|nds)/.test(run.l)));
+      const how = abroad ? ((run.s || 0) & ~(I | B)) | ANTIQUA : look.emph === 'wide' && run.s & (I | B) ? (run.s & ~(I | B)) | WIDE : run.s || 0;
+      const parts = (run.sec && look.unquoted ? '\u2060'.repeat(run.t.length) : abroad ? run.t : this.dress(run.t, run.l)).split(/([ \t\n\r]+)/);
       for (const part of parts) {
         if (!part) continue;
         if (/^[ \t\n\r]+$/.test(part)) {
@@ -266,7 +270,7 @@ export class Book {
           word = '';
         }
         word += part;
-        this.word(out, part, this.look.emph === 'wide' && run.s & (I | B) ? (run.s & ~(I | B)) | WIDE : run.s || 0, run.l, at, hyph);
+        this.word(out, part, how, run.l, at, hyph);
         if (!run.out) at += part.length;
       }
     }
@@ -323,7 +327,7 @@ export class Book {
         if (look.nospace && a) out.push({ s: 1, w: 0, y: 0.05, z: 0, at: at + pos + a });
         out.push({ w: w - done, t: bit, from: a, to: c, style, at: at + pos + a, hl: a ? 0 : this.hangL(bit, style), hr: c === bit.length ? this.hangR(bit, style) : 0 });
         if (c < bit.length && !look.nospace) {
-          const h = look.noHyphen ? 0 : type.width('-', style & ~UP);
+          const h = look.noHyphen ? 0 : isGreek(bit) ? type.width('α-', style & ~UP) - type.width('α', style & ~UP) : type.width('-', style & ~UP);
           out.push({ p: look.hyphenCost, w: h, h: 1, hr: look.hang * 0.6 * h });
         }
         done = w;
@@ -486,7 +490,9 @@ export class Book {
       return (this.sc = { above: verse, left: verse ? Math.min(1.4 * S, Math.max(0, M - count - at(0.96))) : 0, size, count });
     }
     const most = Math.max(look.indent * S, 0.13 * M);
-    this.sc = { left: Math.min(most, Math.max(Math.min(most, count ? 0 : 0.9 * S), M - count - at(0.96) - 0.3 * S)), size, count };
+    // (nearly all of its lines would stand in one: a little smaller, they all do)
+    const by = Math.min(1, Math.max(0.92, (M - count - 0.1 * S) / (at(0.985) || 1)));
+    this.sc = { left: Math.min(most, Math.max(0, Math.min(most, count ? 0 : 0.9 * S, M - count - at(0.985) * by - 0.1 * S), M - count - at(0.985) * by - 0.3 * S)), size: size * by, count };
     return this.sc;
   }
 
@@ -496,7 +502,7 @@ export class Book {
     const plain = look.lower || look.noSmall;
     // (Greek has no small capitals: ΣΩ. stands in capitals as large as the text's, a whole name in small ones)
     const greek = isGreek(who);
-    const sign = greek && SIGLUM.test(who);
+    const sign = greek && SIGLUM.test(who) && (/\.$/.test(who) || who.length < 4); // (ΧΟΡΟΣ is a name)
     const size = this.S * (plain ? 0.86 : sign ? 0.96 * (look.sigla || 0.9) : greek ? 0.68 : NAME);
     return this.tracked([{ t: look.typed !== undefined && look.noSmall ? who.toUpperCase() : who, s: plain ? 0 : greek ? UP : SC }], size, 1e6, plain || sign ? 0 : greek ? 0.05 : 0.03)[0] || { w: 0, words: [], size, gap: 0, track: 0 };
   }
@@ -585,11 +591,12 @@ export class Book {
     }
     if (look.initial > 1 && long > 180) {
       const n = look.initial;
-      const face = type.faceFor(upperFirst(word[2]).codePointAt(0), INIT) || type.r;
+      const big = initialOf(word[2], (c) => type.faceFor(c.codePointAt(0), INIT)?.has(c.codePointAt(0)));
+      const face = type.faceFor(big.codePointAt(0), INIT) || type.r;
       const size = ((n - 1) * L + face.cap * S) / face.cap;
-      const g = type.shape(upperFirst(word[2]), INIT);
+      const g = type.shape(big, INIT);
       const thinner = word[2] === 'L' || word[2] === 'A' ? 0.04 : 0.09;
-      cap = { t: upperFirst(word[2]), lines: n, size, w: g.w * size + thinner * S * n, at: word[1].length, on: /^\p{L}/u.test(full.slice(word[1].length + word[2].length)) };
+      cap = { t: big, lines: n, size, w: g.w * size + thinner * S * n, at: word[1].length, on: /^\p{L}/u.test(full.slice(word[1].length + word[2].length)) };
       head = [{ t: word[3], s: (first.s || 0) | (caps ? SC : 0), l: first.l }];
       if (!word[3]) head = [];
     } else {
@@ -660,7 +667,8 @@ export class Book {
         const natural = im.w * 0.42 * (b.small ? 0.8 : 1); // (170 dots to the inch: they were made for screens)
         let w = Math.min(this.M, Math.max(natural, im.w > 380 ? 0.62 * this.M : 0));
         let h = (w * im.h) / im.w;
-        const most = (this.N - capL - 1) * this.L;
+        // (among the text it takes half a page at the most; one that was made for a page of its own has it)
+        const most = Math.min(this.N - capL - 1, b.full ? Infinity : 0.52 * this.N) * this.L;
         if (h > most) {
           w *= most / h;
           h = most;
@@ -851,9 +859,10 @@ export class Book {
 
   /**
    * One page from (i, k) on: { rows, foot (rows of notes), next: [i, k], carry (notes that go on), full }.
-   * `most`: lines it may have; end: a block at which the page must end (the next chapter).
+   * `most`: lines it may have; end: a block at which the page must end (the next chapter). held: pictures there was no room for
+   * on the page before: the text went on, and they stand at the head of this one.
    */
-  fillPage(i, k, carry, most, end) {
+  fillPage(i, k, carry, most, end, held = []) {
     const { L, nL } = this;
     const rows = [];
     const foot = [];
@@ -870,8 +879,34 @@ export class Book {
     let left = carry.slice(foot.length);
     let shut = left.length > 0;
     let lastFit = null;
+    const tallOf = (list) => list.reduce((s, r) => s + (r.tall || 1), 0) * L;
+    held = held.slice();
+    while (held.length && y + tallOf(held[0].rows) <= room(0) + 0.01) {
+      for (const row of held.shift().rows) {
+        rows.push(row);
+        y += (row.tall || 1) * L;
+        for (const id of row.notes || []) left = left.concat(this.noteRows(id));
+      }
+    }
+    if (left.length) shut = true;
+    if (rows.length && !held.length && i < end) {
+      rows.push({ gap: 1, i: rows[rows.length - 1].i });
+      y += L;
+    }
     while (i < end) {
       const R = this.rowsOf(i);
+      const { blocks } = this.story;
+      // (a picture it was held for doesn't go past the next heading, nor past another picture)
+      if (held.length && !k && blocks[i].k !== 'p') break;
+      if (!k && blocks[i].k === 'img' && R.length && i + 1 < end && blocks[i + 1].k === 'p' && rows.some((r) => r.set)) {
+        const own = R.filter((r) => !r.gap);
+        const need = tallOf(R.slice(0, R.length - 1));
+        if (y + need > room(0) + 0.01 && room(0) - y > 1.9 * L && tallOf(own) <= this.N * L) {
+          held.push({ i, rows: own });
+          i++;
+          continue;
+        }
+      }
       if (k >= R.length) {
         i++;
         k = 0;
@@ -921,7 +956,7 @@ export class Book {
       i++;
       k = 0;
     }
-    return { rows, foot, carry: left, next: [i, k], done: i >= end, y, H, shut };
+    return { rows, foot, carry: left, next: [i, k], done: i >= end && !held.length, y, H, shut, held };
   }
 
   /** How bad it is to end a page here, and what would have to go over instead: { bad, back (rows to take back) }. */
@@ -975,15 +1010,16 @@ export class Book {
     let at = [from, 0];
     let carry = calls.filter((id) => !this.fixed.has(id)).flatMap((id) => this.noteRows(id)); // (notes to its heading)
     let n = 0;
-    while (at[0] < end || carry.length) {
+    let held = [];
+    while (at[0] < end || carry.length || held.length) {
       const most = n ? this.N : first;
-      const go = () => this.fillPage(at[0], at[1], carry, most, end);
+      const go = () => this.fillPage(at[0], at[1], carry, most, end, held);
       let p = go();
       let v = this.verdict(p);
       // the chapter's last page with a line or two: better on the one before
       const tail = () => {
         if (p.done || !p.rows.length) return 0;
-        const q = this.fillPage(p.next[0], p.next[1], p.carry, this.N, end);
+        const q = this.fillPage(p.next[0], p.next[1], p.carry, this.N, end, p.held);
         return q.done && q.rows.length < 4 && !q.foot.length ? 70 - 15 * q.rows.length : 0;
       };
       let cost = v.bad + tail();
@@ -1028,6 +1064,7 @@ export class Book {
         if (!p.foot.length || !p.rows.slice(-v.back).some((r) => r.notes)) {
           p.rows = lines;
           p.next = [cut.i, R.indexOf(cut)];
+          p.held = p.held.filter((x) => x.i < cut.i); // (the others are met again)
           p.done = false;
           p.y = tall * this.L;
         }
@@ -1049,6 +1086,7 @@ export class Book {
       if (push(p, n)) return n;
       at = p.next;
       carry = p.carry;
+      held = p.held || [];
       n++;
     }
     // (nothing under its heading: that has a page all the same)
@@ -1538,7 +1576,9 @@ export class Book {
       let i = from;
       while (!look.running && i < end && blocks[i].k === 'h' && !blocks[i].speaker && (i === from || blocks[i].join)) heads.push(blocks[i++]);
       const title = heads.map((h) => plainOf(h.runs)).filter(Boolean).join('. ').replace(/([.:;,?!–—-])\. /g, '$1 ');
-      const opening = heads.length ? this.opening(heads) : null;
+      // (a text that simply begins: its name stands over its first page)
+      const name = !heads.length && c === 0 && from === 0 && !look.running && !only && this.nameOver(end);
+      const opening = heads.length ? this.opening(heads) : name ? this.opening([{ k: 'h', runs: [{ t: name }] }]) : null;
       if (blocks[i] && blocks[i].k === 'p' && !blocks[i].cls && !blocks[i].align) {
         blocks[i].lead = heads.length > 0 || c === 0;
       }
@@ -1663,6 +1703,19 @@ export class Book {
     pdf.labels = pdf.pages.map((_, k) => (N - k <= front ? { from: k, style: 'r', start: N - k } : { from: k, style: 'D', start: N - k - front }));
   }
 
+  /** What to call a text that begins without a heading: its title, unless what comes first is only a dedication or the like. */
+  nameOver(end) {
+    const { story } = this;
+    const { blocks } = story;
+    const G = this.inGreek;
+    const name = ((G && G.title) || story.title || '').trim();
+    let n = 0;
+    for (let i = 0; i < end && n < 1500; i++) if (blocks[i].runs) n += plainOf(blocks[i].runs).length;
+    if (!name || name.length > 90 || (end < blocks.length && n < 1500)) return '';
+    const said = plainOf((blocks[0] && blocks[0].runs) || []).trim().toLowerCase();
+    return said === name.toLowerCase() ? '' : name;
+  }
+
   /** A chapter's heading, at the head of its first page: { lines (of the grid), parts }. */
   opening(heads) {
     const { look, S, L, M } = this;
@@ -1780,16 +1833,27 @@ export class Book {
     // its back: what it was set from
     this.page(pdf);
     pdf.textBegin();
-    const small = S * 0.8;
+    const small = look.fixed ? S : S * 0.8;
     const lines = [];
-    for (const p of story.rights || []) lines.push(...this.set([{ t: p }], { size: small, width: M * 0.8, center: true }), null);
+    // (a line or two stand in the middle; more is read, and set for it)
+    for (const p of story.rights || []) lines.push(...this.set([{ t: p }], { size: small, width: M * 0.8, center: p.length < 240, hyph: p.length >= 240 }), null);
     lines.push(...this.set([{ t: this.colophon() }], { size: small, width: M * 0.7, center: true }));
-    let ly = this.top + H - (lines.length - 1) * small * 1.28;
-    for (const l of lines) {
-      if (l) this.putLine(pdf, { ...l, x: this.leftOf(3) + (M - l.len * l.size) / 2, y: ly, last: true, justify: false });
-      ly += small * 1.28;
+    const most = Math.floor(H / (small * 1.28));
+    while (lines.length) {
+      // (more than a page has room for goes on over the next)
+      const part = lines.splice(0, lines.length > most ? most : lines.length);
+      while (part.length && !part[0]) part.shift();
+      let ly = lines.length ? this.top : this.top + H - (part.length - 1) * small * 1.28;
+      for (const l of part) {
+        if (l) this.putLine(pdf, { ...l, x: this.leftOf(pdf.pages.length - 1) + (M - l.len * l.size) / 2, y: ly, last: l.center || l.last, justify: !l.center });
+        ly += small * 1.28;
+      }
+      pdf.textEnd();
+      if (lines.length) {
+        this.page(pdf);
+        pdf.textBegin();
+      }
     }
-    pdf.textEnd();
     // contents
     // (what stands before the text has no place in them, nor they in themselves)
     const list = contents.filter((c) => c.title && !/^\W*(?:(?:table of )?contents|inhalt(?:sverzeichnis|sübersicht)?|sommaire|table des matières|indice|índice|(?:half[- ]?)?title(?:[- ]?page)?|(?:haupt|schmutz)?titel(?:seite|blatt)?|copyright(?: page| notice)?|impressum|cover|umschlag|colophon|landmarks|扉页|版权页?|插页|封面|目录|目錄)\W*$/iu.test(c.title) && c.title.trim().toLowerCase() !== story.title.split(/[:—]/)[0].trim().toLowerCase());
@@ -1884,5 +1948,21 @@ export class Book {
   }
 }
 
+/** Dashes two and three ems long (“the late Dean of ⸻”), which hardly any typeface has: made of single ones. */
+function dashed(story) {
+  const LONG = /[\u2e3a\u2e3b]/;
+  const runs = (rs) => (rs && rs.some((r) => r.t && LONG.test(r.t)) ? rs.map((r) => (r.t ? { ...r, t: r.t.replace(/\u2e3a/g, '\u2014\u2014').replace(/\u2e3b/g, '\u2014\u2014\u2014') } : r)) : rs);
+  const block = (b) => ({ ...b, ...(b.runs && { runs: runs(b.runs) }), ...(b.cap && { cap: runs(b.cap) }), ...(b.rows && { rows: b.rows.map((r) => r.map((c) => ({ ...c, runs: runs(c.runs) }))) }) });
+  const said = (b) => [b.runs, b.cap, ...(b.rows || []).flat().map((c) => c.runs)].some((rs) => rs && rs.some((r) => r.t && LONG.test(r.t)));
+  const all = [...story.blocks, ...[...(story.notes || new Map()).values()].flat()];
+  if (!all.some(said)) return story;
+  return { ...story, blocks: story.blocks.map(block), notes: new Map([...story.notes].map(([id, bs]) => [id, bs.map(block)])) };
+}
+
+/** A chapter's large first letter: a Greek one keeps its breathing and its accent (Ὅτι). */
+const initialOf = (c, has) => {
+  const full = isGreek(c) ? c.normalize('NFD').replace(/[\u0308\u0345]/g, '').normalize('NFC').toUpperCase() : '';
+  return [...full].length === 1 && has(full) ? full : upperFirst(c);
+};
 const upperFirst = (c) => (isGreek(c) ? c.normalize('NFD').replace(/[\u0300\u0301\u0342\u0308\u0345]/g, '').normalize('NFC').toUpperCase() : c.toUpperCase());
 export { WIDE };

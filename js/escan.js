@@ -6,6 +6,7 @@
 // meta.escan = { v, limpa, dupla: { em: [[página do PDF, onde fica a lombada 0…1]], sos: [páginas que são uma só] } | null,
 //   podia: a dupla que há mesmo que esteja desligada }
 import { tr } from './i18n.js';
+import { makeCanvas } from './press.js';
 export const ESCAN_V = 2;
 
 const LARGA = 1.12; // largura/altura a partir da qual uma página do PDF pode ter duas do livro
@@ -36,9 +37,7 @@ async function retrato(page) {
 
 function cinza(canvas, w) {
   const h = Math.max(8, Math.round((w * canvas.height) / canvas.width));
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  const c = makeCanvas(w, h);
   const x = c.getContext('2d', { willReadFrequently: true });
   x.imageSmoothingQuality = 'high';
   x.drawImage(canvas, 0, 0, w, h);
@@ -457,9 +456,7 @@ export function limpar(canvas, fora = null, tudo = true) {
   const ctx = canvas.getContext('2d');
   if (tirou) {
     // por cima do que saiu, papel (alisado na borda, com um pouco do grão)
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+    const c = makeCanvas(w, h);
     const x = c.getContext('2d');
     const im = x.createImageData(w, h);
     for (let y = 0; y < h; y++)

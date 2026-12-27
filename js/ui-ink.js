@@ -14,34 +14,34 @@ const css = (rgb, a = 1) => `rgba(${rgb.join(',')},${a})`;
 export class InkUI {
   initInk() {
     this.tools = [...document.querySelectorAll('#tray [data-tool]')];
-    for (const b of this.tools) {
-      const { tool } = b.dataset;
+    // a tap; or held (or right-clicked): its settings
+    const press = (b, toolOf, tap) => {
       b.appendChild(document.createElement('canvas'));
-      // a tap takes it up or puts it back; held (or right-clicked) it shows its settings
       let timer = 0;
       let held = false;
+      const settings = () => {
+        clearTimeout(timer);
+        held = true;
+        if (toolOf()) this.toolSettings(toolOf());
+      };
       b.addEventListener('pointerdown', () => {
         held = false;
         clearTimeout(timer);
-        timer = setTimeout(() => {
-          held = true;
-          this.toolSettings(tool);
-        }, HOLD);
+        timer = setTimeout(settings, HOLD);
       });
       for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(timer));
       b.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        clearTimeout(timer);
-        held = true;
-        this.toolSettings(tool);
+        settings();
       });
       b.addEventListener('click', () => {
-        if (!held) this.toolTap(tool);
+        if (!held) tap();
         held = false;
       });
-    }
-    $('tray-mini').appendChild(document.createElement('canvas'));
-    $('tray-mini').addEventListener('click', () => {
+    };
+    for (const b of this.tools) press(b, () => b.dataset.tool, () => this.toolTap(b.dataset.tool));
+    // the tool in hand, waiting at the foot of the page while you write: a tap brings the tray
+    press($('tray-mini'), () => this.app.reader.tool, () => {
       this.lado('baixo', true);
       this.pokeChrome(4200);
     });
@@ -122,30 +122,16 @@ export class InkUI {
       else this.toolSettings(tool);
       return;
     }
-    r.setTool(tool);
+    if (tool) r.setTool(tool);
     this.pokeChrome();
-    if (r.tool === tool) this.settingsHint();
   }
 
   /** Hold: take it up (if it isn't in hand) and open its settings. */
   toolSettings(tool) {
     const r = this.app.reader;
     if (r.tool !== tool) r.setTool(tool);
+    this.pokeChrome(); // (they open over the tray)
     this.toggleInkPop(true, tool);
-  }
-
-  /** Once: the tool bobs, to say there is more to it. */
-  settingsHint() {
-    try {
-      if (localStorage.getItem('folio.hint.ink')) return;
-      localStorage.setItem('folio.hint.ink', '1');
-    } catch {
-      return;
-    }
-    const b = this.tools.find((x) => x.dataset.tool === this.app.reader.tool);
-    if (!b) return;
-    b.classList.add('pulse');
-    setTimeout(() => b.classList.remove('pulse'), 2300);
   }
 
   toggleInkPop(force, tool = this.inkTool) {

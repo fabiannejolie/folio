@@ -40,8 +40,9 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
   const list = [...files];
   for (let i = 0; i < list.length; i++) {
     const file = list[i];
-    const text = isText(file);
-    if (!text && !isPdf(file)) {
+    const pdf = isPdf(file) || (await file.slice(0, 5).text().catch(() => '')) === '%PDF-'; // (whatever it calls itself)
+    const text = !pdf && isText(file);
+    if (!text && !pdf) {
       failed.push(file.name);
       continue;
     }
@@ -57,7 +58,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
           continue;
         }
         const { meta, pdf, cover, made } = await makeBook(file, buf, fp, (x) => onProgress && onProgress(i + x - 0.5, list.length, file.name));
-        Object.assign(meta, { addedAt: Date.now() + i, ...(about && { source: about.source }), ...(about && about.title && about.sure && { title: about.title }), ...(about && about.author && (about.sure || !meta.author) && { author: about.author }), shelf, shelfName, section: (shelf && sectionFor && sectionFor(file)) || null, ...(order != null ? { order: order + i } : {}) });
+        Object.assign(meta, { addedAt: Date.now() + i, ...(about && { source: about.source }), ...(about && about.title && about.sure && { title: curly(about.title) }), ...(about && about.author && (about.sure || !meta.author) && { author: about.author }), shelf, shelfName, section: (shelf && sectionFor && sectionFor(file)) || null, ...(order != null ? { order: order + i } : {}) });
         await store.addBook(meta, pdf, cover, made);
         known.add(fp);
         added.push(meta);
@@ -76,7 +77,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       if (avesso) escan = { v: ESCAN_V, limpa: false, dupla: null, ...escan, avesso };
       if (escan) doc = comoLivro(doc, escan);
       const m = await readMeta(doc, file.name);
-      if (about && about.sure) Object.assign(m, { title: about.title || m.title, author: about.author || m.author });
+      if (about && about.sure) Object.assign(m, { title: curly(about.title || m.title), author: about.author || m.author });
       const outline = await readOutline(doc);
       const coverW = 1024;
       const cover = await renderPageToCanvas(doc, avesso ? doc.numPages : 1, coverW, Math.round(coverW / m.coverAspect));
@@ -141,6 +142,8 @@ async function cameFrom(meta, about) {
   return meta;
 }
 
+/** “Alice's”, as it is printed: “Alice’s”. */
+const curly = (t) => String(t).replace(/(?<=\p{L})'(?=\p{L}|\s|$)/gu, '’');
 const isPdf = (f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name);
 
 /** What the file itself calls its pages; where it doesn't say, the numbers printed on them are read when it's opened (words.js). */

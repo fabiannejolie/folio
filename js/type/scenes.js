@@ -8,7 +8,7 @@ import { castOf } from './casts.js';
 const flat = (s) => s.normalize('NFD').replace(/[\p{M}\s.’'ʹ]+/gu, '').toLowerCase().replace(/ς/g, 'σ');
 
 let known = null;
-export const setScenes = (text) => (known = text.split('\n'));
+export const setScenes = (text) => (known = text.replace(/\r/g, '').split('\n')); // (\r: as in catalogue-worker.js)
 export const haveScenes = () => !!known;
 
 const cache = new Map();

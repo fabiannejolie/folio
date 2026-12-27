@@ -530,8 +530,30 @@ export function ownContents(story) {
 }
 
 /** The title once more, “by …”, over the first chapter: that is on the title page. */
+/** “E-text prepared by …”: whoever typed it. */
+export const TYPED_BY = /^[\s*_—-]*(?:(?:this\s+)?(?:e-?text|e-?book|file)\s+(?:was\s+)?)?(?:prepared|produced|transcribed|scanned|digiti[sz]ed)\s+(?:and\s+\w+\s+)?(?:by|from)\b/i;
+
+/** What a typed file says before the book begins (its title, “by Plato”, who typed it): the title page says it. */
+export function noTitleLines(story) {
+  const { blocks } = story;
+  const head = blocks.findIndex((b) => b.k === 'h' && !b.speaker);
+  const end = Math.min(blocks.length, head < 0 ? 4 : head, 9);
+  const [t, a] = [flat(story.title || ''), flat(story.author || '')];
+  for (let i = end - 1; i >= 0; i--) {
+    const b = blocks[i];
+    if (b.k !== 'p' || !b.runs || b.cls === 'verse') continue;
+    const words = said(b).trim();
+    const f = flat(words);
+    if (words.length > 140) continue;
+    const by = /^(?:translated|edited|übersetzt|traduit|herausgegeben) (?:by|von|par) (.{3,60})$/i.exec(words);
+    if (by && !(story.others || []).some((o) => flat(String(o)).includes(flat(by[1])))) (story.others ||= []).push(words);
+    if (by || TYPED_BY.test(words) || f === t || (a && (f === a || f === 'by' + a || f === t + 'by' + a || f === t + a))) blocks.splice(i, 1);
+  }
+}
+
 export function noTitleTwice(story) {
   const { blocks } = story;
+  noTitleLines(story);
   // (“PERSONS OF THE DIALOGUE: Socrates, Phaedrus.”, all of it set as a heading: a list, no chapter)
   blocks.forEach((b, i) => {
     const m = b.k === 'h' && b.runs && said(b).trim().match(/^((?:τα )?προσωπα(?: του (?:διαλογου|δραματος))?|persons of the dialogue|dramatis person(?:ae|æ)|personen(?: des dialogs)?|personnages)\s*[:.]?\s+(\S.*)$/iu);

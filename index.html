@@ -145,8 +145,13 @@
   <button type="button" class="ib" data-act="copy" data-i="copy" data-n="Copy"></button>
   <button type="button" class="ib" data-mark="yellow"><i class="dot"></i></button>
   <button type="button" class="ib" data-mark="pink"><i class="dot"></i></button>
+  <button type="button" class="ib" data-dye="next" data-n="Another colour" hidden><i class="dot"></i></button>
+  <button type="button" class="ib" data-dye="none" data-i="trash" data-n="Remove the highlight" hidden></button>
   <button type="button" class="ib" data-act="find" data-i="loupe" data-n="Find in this book"></button>
 </div>
+
+<textarea id="note-in" aria-label="A note on the page" rows="1" autocapitalize="sentences" spellcheck="false" hidden></textarea>
+<i id="caret" aria-hidden="true" hidden></i>
 
 <div class="pop" id="ink-pop" aria-label="Tool" hidden tabindex="-1"></div>
 

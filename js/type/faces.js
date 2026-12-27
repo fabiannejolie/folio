@@ -21,6 +21,7 @@ export const LNUM = 64; // figures as high as capitals
 export const WIDE = 128; // spaced out
 export const DISP = 256; // the face for headings, where a book has one of its own
 export const INIT = 512; // … and for its initials
+export const ANTIQUA = 1024; // a foreign word among blackletter: in roman type
 
 const num = (o) => new Map(Object.entries(o || {}).map(([k, v]) => [+k, v]));
 
@@ -112,16 +113,18 @@ export const LATIN = new Map([[0x3008, 0x27e8], [0x3009, 0x27e9], [0x2329, 0x27e
 const isGreek = (c) => (c >= 0x370 && c < 0x400) || (c >= 0x1f00 && c < 0x2000);
 // small capitals of a face without them: capitals, a little smaller
 const SMALL = 0.78;
-const STOPS = new Set(Array.from('.,;·’', (c) => c.codePointAt(0)));
+const STOPS = new Set(Array.from('.,;·’-–—', (c) => c.codePointAt(0)));
 const RAISE = { sup: 0.36, size: 0.62 };
 
 /**
  * The faces an edition is set in: roman, italic, bold, a Greek of its own, and what stands in where a sign is missing.
  */
 export class Case {
-  constructor({ r, i, b, d = null, db = null, greek = null, greekScale = 1, spare = [], han = null, kai = null, init = null, plain = false, holes = '', roman = false, mono = false, chinese = false }) {
+  constructor({ r, antiqua = null, typed = false, i, b, d = null, db = null, greek = null, greekScale = 1, spare = [], han = null, kai = null, init = null, plain = false, holes = '', roman = false, mono = false, chinese = false }) {
     this.chinese = chinese;
     this.r = r;
+    this.antiqua = antiqua;
+    this.typed = typed; // (one size, and capitals for small ones)
     this.i = i || r;
     this.b = b || r;
     this.d = d;
@@ -146,6 +149,7 @@ export class Case {
       const f = (style & I ? this.kai : this.han).get(cp) || this.han.get(cp);
       if (f) return f;
     }
+    if (style & ANTIQUA && this.antiqua && this.antiqua.has(cp)) return this.antiqua;
     const own = style & DISP && this.d ? (style & B ? this.db : this.d) : style & B ? this.b : style & I ? this.i : this.r;
     if ((isGreek(cp) || (this.porson && STOPS.has(cp))) && this.greek && !(style & B) && this.greek.has(cp)) return this.greek;
     const has = (f) => f.has(cp) && !this.holes.has(cp);
@@ -161,6 +165,8 @@ export class Case {
    * Kept, for the same word comes again and again.
    */
   shape(text, style, track = 0, way = '') {
+    if (this.typed && style & SC) style = (style & ~SC) | UP;
+    if (this.noCaps) style &= ~(UP | SC); // (nobody can read blackletter in capitals, and nobody set it so)
     const key = way + (track ? track + '|' : '') + style + '\u0000' + text;
     let s = this.words.get(key);
     if (s) return s;
@@ -289,12 +295,12 @@ export class Case {
       if (style & (SUP | SUB)) {
         const f = this.faceFor(cp, style);
         const g = f && f.map.get(cp);
-        const own = style & SUP && f ? f.sup.get(g) : undefined;
+        const own = style & SUP && f && !/^basker/.test(f.name) ? f.sup.get(g) : undefined; // (Baskerville's own are too small to read)
         if (own !== undefined) {
           put(f, own, 1, 0, says);
           continue;
         }
-        size = RAISE.size;
+        size = this.typed ? 1 : RAISE.size;
         rise = style & SUP ? RAISE.sup : -0.13;
       }
       this.one(cp, style, put, size, rise, says);

@@ -16,6 +16,7 @@ import { PAGE_EDGE } from './bookmats.js';
 import { leavesOf } from './leaves.js';
 import { knocked } from './years.js';
 import { makeGates } from './roomlight.js';
+import { cordsOf } from './stamping.js';
 import { bandPicture } from './textures.js';
 
 export const SHELF_SCALE = 0.8;
@@ -592,6 +593,8 @@ export function makeBookMaterials(look, tex, shared, d, paper) {
   edges.polygonOffsetUnits = 4;
   const spine = makeSkin({ binding: kind, face: [d.arc, d.Hc], stamped: true, wear: true, part: 2, gates });
   spine.uniforms.dye.value.copy(color);
+  spine.userData.size = [d.Hc, d.T + 0.35];
+  raiseCords(spine, look);
   setBindingArt(spine, tex.spine);
   const headband = makeSkin({ map: headbandTexture(color), rough: 0.5, gates });
   return { cover, back, cloth: edges, endpaper: inner, spine, headband, edge: blockMaterial(shared, paper, gates), gates };
@@ -630,5 +633,13 @@ export function restyleBookMaterials(mats, look, plain) {
   for (const k of ['back', 'endpaper', 'cloth']) mats[k].color.copy(cloth);
   if (plain) mats.cover.color.copy(cloth);
   for (const k of ['cover', 'back', 'cloth', 'spine']) mats[k].uniforms.dye.value.copy(cloth);
+  raiseCords(mats.spine, look);
   setBindingArt(mats.headband, headbandTexture(cloth));
+}
+
+/** A spine's raised bands, if it has any (stamping.cordsOf). */
+function raiseCords(spine, look) {
+  const [H, face] = spine.userData.size;
+  const at = cordsOf(look, H, face);
+  spine.uniforms.cords.value.set(...(at ? at.map((y) => H - y) : [0, 0, 0, 0]));
 }
