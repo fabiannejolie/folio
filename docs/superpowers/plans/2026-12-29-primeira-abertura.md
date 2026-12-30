@@ -234,14 +234,14 @@ test('the names a PDF gives its pages are text, wherever they stand', async () =
 - Modify: `js/haze.js`, `js/bookcase.js` (`stepBack`, `update`, `draw`), `js/shelf.js` (`drawParting`)
 - Test: `test/programas.test.mjs`
 
-**Interfaces:** Produces: `Haze.ready(what, cam, scene): Promise<void>`; `Bookcase.warmUp(): Promise<void>` (uma vez por sessão, no máximo 8 s).
+**Interfaces:** Produces: `Haze.ready(what, cam, scene): Promise<void>`; `Bookcase.warmUp(): Promise<void>` (a cada ida: ler um livro manda os programas embora; no máximo 8 s).
 
 - [x] **Step 1: o teste que falha.** `what is seen out of focus has its programs made for both places it is drawn to`: com um `renderer` de mentira, `Haze.ready`
   chama `compileAsync` com o alvo `null` e com `haze.rt[0]`, e no fim o alvo é `null`.
 - [x] **Step 2: `Haze.ready`.** Pede para a tela e para `rt[0]`, espera os dois (o three.js só espera pelos pedidos por último).
 - [x] **Step 3: `Bookcase`.** `stepBack` espera `warmUp()` e só depois confere se ainda é para ir (cancelado, livro aberto, sem estante). `update`, ao
   terminar de montar em segundo plano, chama `warmUp()`.
-- [x] **Step 4: as coisas da barra.** `app.mesa.grupo` visível só na primeira passada, junto da parede, em `Bookcase.draw` e em `Shelf.drawParting`.
+- [x] **Step 4: as coisas da barra.** `app.mesa.grupo` visível numa passada só: a primeira, junto da parede, em `Shelf.drawParting`; a última, por cima de tudo, em `Bookcase.draw`.
 - [x] **Step 5: conferir** num navegador frio: maior parada da página na ida à estante abaixo de 0,3 s; segundo toque cancela; fotos antes e depois
   em três luzes.
 - [x] **Step 6: commit** `A estante nova abre sem travar, e a barra é desenhada uma vez só`

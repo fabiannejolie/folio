@@ -39,7 +39,8 @@ navegador ou o driver muda, e quando o texto do programa muda, como na junção 
   desfocados (`js/haze.js`), que precisam dos seus. Preparam-se os dois; quem toca antes espera sem a página parar; e quem já a usou
   a encontra pronta.
 - **Coisas da barra:** na estante e na troca de prateleira, são desenhadas de novo em cada passada, com a sombra somada.
-  Passam a ser desenhadas uma vez, com a parede, como o título.
+  Passam a ser desenhadas uma vez: na troca, com a parede, como o título; na estante, por último e por cima dela, que numa janela
+  estreita passa por trás dos botões.
 
 A imagem é a mesma de hoje. A única diferença esperada é a sombra das coisas da barra, que fica como na mesa.
 
@@ -61,15 +62,16 @@ A imagem é a mesma de hoje. A única diferença esperada é a sombra das coisas
 
 ## Como ficou
 
-Medido em 2026-12-29 neste computador, com 60 livros, num navegador sem nada guardado e com programas que a placa de vídeo
-nunca tinha visto. Duas medições de cada, uma por vez, com até 0,1 s entre elas. (A tabela do começo é a mesma medida de antes, com
+Medido em 2026-12-29 e 30 neste computador, com 60 livros, num navegador sem nada guardado e com programas que a placa de vídeo
+nunca tinha visto. Duas medições de cada, uma por vez; onde elas diferem, as duas. (A tabela do começo é a mesma medida de antes, com
 o computador em outro momento.)
 
 | Primeira vez | Antes | Depois | Maior parada antes | Maior parada depois |
 |---|---|---|---|---|
-| Abrir o site, até a estante aparecer | 12,7 s | 4,7 s | 10,4 s | 2,2 s |
+| Abrir o site, até a estante aparecer | 12,7 s | 4,6 e 5,0 s | 10,4 s | 2,2 s |
 | Abrir um livro | 8,4 s | 2,9 s | 5,8 s | 0,2 s |
-| Ir à estante nova | 5,2 s | 3,3 s | 2,7 s | 0,2 s |
+| Ir à estante nova | 5,2 s | 3,3 e 3,5 s | 2,7 s | 0,2 s |
+| Ir à estante com três prateleiras e pastas | 5,4 s | 4,2 e 4,4 s | 2,7 s, no meio do movimento | 0,4 s, antes dele |
 | Ir de novo à estante, logo depois de ler | 1,4 s | 1,4 s | 0,2 s | nenhuma acima de 0,06 s |
 
 - **Imagem:** sombra da mesa sem nenhuma diferença em seis cenas; desgaste das folhas com 1/255 num valor em milhões. Na estante nova só
@@ -77,7 +79,8 @@ o computador em outro momento.)
 - **Barra no telefone:** antes, entre 320 e 430 px, de um a cinco botões fora da tela na estante, e um lendo um EPUB; agora nenhum. Em 320 px
   eles se encostam.
 - **Estante nova:** ler um livro manda embora os programas dela, e por isso eles são pedidos a cada ida (1 ms quando já existem). A espera olha
-  os próprios programas: a do three.js nunca acabava se a janela mudasse de tamanho no meio.
+  os próprios programas, por até 8 s: a do three.js nunca acabava se a janela mudasse de tamanho no meio, e há placas que nunca avisam. Quem
+  desiste, toca de novo, abre um livro ou solta os dedos durante a espera é atendido.
 - **Abrir de novo**, no mesmo navegador, também melhorou: 2,0 s em seis vezes, contra 2,4 s em quatro vezes antes.
 - **O que sobra:** abrir o site pela primeira vez ainda para 2,2 s. É a sombra traduzida outra vez no primeiro desenho, porque ela escreve em duas
   imagens; os outros programas ficam prontos quase no mesmo instante, e por isso dividi-la adiantaria pouco.
