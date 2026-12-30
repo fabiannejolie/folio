@@ -270,6 +270,8 @@ os programas); e, com os programas do livro pedidos todos de uma vez, a tela par
 - [x] `Bookcase.update` só arma a estante sozinha quando `reader.cold` está vazio.
 - [x] Conferir: nada para mais de 0,3 s depois da estante, na primeira visita e num dia comum; reabrir continua em 2,0 s; as mesmas imagens.
 - [x] Commit `Depois que a estante aparece, nada mais trava: …`
+- [x] Depois da revisão: nenhum pedido segura a fila por mais de 8 s; testes para `open`, `warmPaper` e o formato do quadro. Commit `Uma placa de vídeo que nunca
+  avisa não segura a fila dos programas do livro`
 
 ### Task 7: medir e fechar
 

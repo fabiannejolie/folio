@@ -43,6 +43,7 @@ navegador ou o driver muda, e quando o texto do programa muda, como na junção 
 - **Dois de cada vez** (`js/reader.js`): o navegador tem três tradutores e uma fila só, por ordem de chegada, e ele mesmo depende dela para
   desenhar a página. Com os doze programas do livro pedidos de uma vez, a tela parava logo depois de a estante aparecer, e não só na
   primeira visita. Passam a ser pedidos dois de cada vez, os mais demorados primeiro; quem abre um livro antes do fim pede o resto de uma vez.
+  Nenhum segura a fila por mais de 8 s: há placas que nunca avisam que acabaram.
 - **Coisas da barra:** na estante e na troca de prateleira, são desenhadas de novo em cada passada, com a sombra somada.
   Passam a ser desenhadas uma vez: na troca, com a parede, como o título; na estante, por último e por cima dela, que numa janela
   estreita passa por trás dos botões.
@@ -70,8 +71,8 @@ vizinhas, que fora de foco era mais escura e passa a ter a cor da lâmpada da es
 ## Como ficou
 
 Medido em 2026-12-29 e 30 neste computador, com 60 livros, num navegador sem nada guardado e com programas que a placa de vídeo
-nunca tinha visto. Duas medições de cada, uma por vez; onde elas diferem, as duas. (A tabela do começo é a mesma medida de antes, com
-o computador em outro momento.)
+nunca tinha visto. Duas medições de cada, uma por vez; onde elas diferem, as duas. (De antes, a troca de prateleira, a lupa e o livro aos 2,7 s têm
+uma só. A tabela do começo é a mesma medida de antes, com o computador em outro momento.)
 
 | Primeira vez | Antes | Depois | Maior parada antes | Maior parada depois |
 |---|---|---|---|---|
