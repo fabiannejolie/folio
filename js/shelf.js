@@ -971,7 +971,7 @@ export class Shelf {
   drawParting(renderer, scene, cam, bg) {
     const { app } = this;
     const { stage, titles, lamps } = app;
-    const others = [stage.mesh, titles.group];
+    const others = [stage.mesh, titles.group, app.mesa.grupo];
     const was = others.map((o) => o.visible);
     const lit = lamps.group.visible;
     const rows = this.rows.map((row, ri) => ({ rel: ri - this.rowPos, its: [...row.entries.map((e) => e.slot), ...(row.deco ? row.deco.marks.map((m) => m.mark && m.mark.group) : [])].filter((o) => o && o.visible) })).filter((r) => r.its.length);

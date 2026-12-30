@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Haze } from '../js/haze.js';
 import { Years } from '../js/years.js';
 
 /** From how many places a program calls one of its functions. */
@@ -28,4 +29,27 @@ test('the wear of the pages has its programs made for where it is drawn, which i
   await years.warm();
   assert.deepEqual(renderer.asked, [years.contorno, years.stain, years.shape].map((m) => [m, years.clouds]));
   assert.equal(renderer.getRenderTarget(), null);
+});
+
+test('what is seen out of focus has its programs made for the screen and for the picture it is blurred in, and nobody waits for one that has gone', async () => {
+  const program = () => ({ program: {}, isReady: () => false });
+  const made = new Map();
+  const renderer = {
+    ...notes(),
+    compile(what) {
+      made.set(this.getRenderTarget(), (this.last = program()));
+      return new Set([what.material]);
+    },
+    properties: { get: () => ({ currentProgram: renderer.last }) },
+  };
+  const haze = new Haze(renderer);
+  let ready = false;
+  const wait = haze.ready({ material: 'wood' }, {}, {}).then(() => (ready = true));
+  assert.deepEqual(new Set(made.keys()), new Set([null, haze.rt[0]]));
+  assert.equal(renderer.getRenderTarget(), null);
+  made.get(null).isReady = () => true;
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(ready, false); // (the other one is still being made)
+  made.get(haze.rt[0]).program = undefined; // (three.js, when the last material that uses it goes)
+  await wait;
 });
