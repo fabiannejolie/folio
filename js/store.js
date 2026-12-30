@@ -155,8 +155,8 @@ export function getFile(id, here = false) {
 export async function getMade(id) {
   const r = await tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id)));
   if (r) return r;
-  // (um livro de outro aparelho: o arquivo vem do servidor na primeira vez, e fica)
-  const veio = await trazerLivro(id);
+  // (um livro de outro aparelho: o arquivo vem do servidor na primeira vez, e fica) (os dicionários nunca estão lá)
+  const veio = id.startsWith('~dict/') ? null : await trazerLivro(id);
   if (veio) await tx(['files'], 'readwrite', (t) => void t.objectStore('files').put(veio)).catch(() => {});
   return veio || undefined;
 }
