@@ -473,13 +473,13 @@ export class PanelUI {
     const flags = reading ? [] : flagsOf(meta);
     const nums = new Numbers(meta);
     const { look } = meta;
-    const go = spread ? tr('Go on reading at page {0}', nums.name(page)) : tr('Open the book');
+    const go = spread ? tr('Go on reading at page {0}', esc(nums.name(page))) : tr('Open the book');
 
     const body = this.openPanel(
       'details',
       '',
       `<div class="this-book"><div id="d-cover"></div><div><h1>${esc(meta.title)}</h1>${meta.author ? `<p>${esc(meta.author)}</p>` : ''}</div></div>
-       <div class="goon">${reading ? '' : `<button type="button" class="btn main" data-act="open" aria-label="${go}" title="${go}">${ICON.open}${spread ? nums.name(page) : ''}</button>`}<div class="meter"><i style="width:${read({ ...meta, spread })}%"></i></div><span class="quiet">${reading ? `${nums.name(page)} / ` : ''}${reading ? nums.name(meta.pages) : meta.pages}</span></div>
+       <div class="goon">${reading ? '' : `<button type="button" class="btn main" data-act="open" aria-label="${go}" title="${go}">${ICON.open}${spread ? esc(nums.name(page)) : ''}</button>`}<div class="meter"><i style="width:${read({ ...meta, spread })}%"></i></div><span class="quiet">${reading ? `${esc(nums.name(page))} / ` : ''}${reading ? esc(nums.name(meta.pages)) : meta.pages}</span></div>
        <div class="seg" role="tablist" style="margin-top:22px"${reading ? ' hidden' : ''}><button type="button" role="tab" data-tab="reading" aria-label="${tr('Contents and marks')}" title="${tr('Contents and marks')}">${ICON.index}</button><button type="button" role="tab" data-tab="book" aria-label="${tr('The book itself')}" title="${tr('The book itself')}">${ICON.book}</button></div>
        <div data-pane="reading">
          <section id="d-flags"${flags.length ? '' : ' hidden'}><div class="chips">${flags.map((f) => `<button type="button" class="strip" data-page="${f.page}" aria-label="${tr('Bookmark, page {0}', esc(f.label))}"><img src="${retrato(f.forma, f.cor)}" alt="">${esc(f.name || f.label)}</button>`).join('')}</div></section>

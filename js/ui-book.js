@@ -149,7 +149,7 @@ export class BookUI {
        <div id="f-finds" hidden></div>
        <div id="f-rest">
          <div class="seg" role="tablist">${outline.length ? t('contents', 'index', tr('Contents')) : ''}${t('mapa', 'mapa', tr('Book map'))}${t('pages', 'pages', tr('Pages'))}${t('notes', 'mark', tr('Your notes'))}<button type="button" data-act="all" aria-label="${tr('All books')}" title="${tr('All books')}">${ICON.shelf}</button></div>
-         <div data-pane="contents"><ul class="rows">${outline.map((o, i) => `<li><button type="button" class="d${Math.min(3, o.depth)}${i === here ? ' here' : ''}" data-page="${o.page || ''}"><span>${esc(o.title)}</span><span class="n">${o.page ? r.pageName(o.page) : ''}</span></button></li>`).join('')}</ul></div>
+         <div data-pane="contents"><ul class="rows">${outline.map((o, i) => `<li><button type="button" class="d${Math.min(3, o.depth)}${i === here ? ' here' : ''}" data-page="${o.page || ''}"><span>${esc(o.title)}</span><span class="n">${o.page ? esc(r.pageName(o.page)) : ''}</span></button></li>`).join('')}</ul></div>
          <div data-pane="mapa"></div>
          <div data-pane="pages"><div class="thumbs" style="--shape:${(r.d.Wp / r.d.Hp).toFixed(4)}"></div></div>
          <div data-pane="notes"></div>

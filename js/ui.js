@@ -456,7 +456,7 @@ export class UI {
     const b = $('rb-back');
     b.hidden = page == null;
     if (page == null) return;
-    b.innerHTML = `${ICON.open}<span>${page}</span>`;
+    b.innerHTML = `${ICON.open}<span>${esc(page)}</span>`;
     nameIt(b, tr('Back to page {0}, where you were reading', page));
   }
 
