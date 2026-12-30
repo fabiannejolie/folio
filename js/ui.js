@@ -20,6 +20,7 @@ import { CartelaUI } from './ui-cartela.js';
 import { CORES } from './adesivos.js';
 import { flagsOf } from './markers.js';
 import { papelDosMenus } from './papelui.js';
+import { DictsUI } from './ui-dicts.js';
 
 // what opens from a button, and that button
 const POPS = { 'add-menu': 'add-btn', 'arrange-pop': 'sort-btn', 'light-pop': 'light-btn', goto: 'rb-pages', 'ink-pop': null, 'voz-pop': 'voz-op' };
@@ -46,12 +47,14 @@ export class UI {
     this.initIa();
     this.initDic();
     this.initCartela();
+    this.initDicts();
   }
 
   bind() {
     const r = () => this.app.reader;
     const on = (id, fn) => $(id).addEventListener('click', fn);
-    on('rb-close', () => r().close());
+    on('rb-close', () => (this.app.lexicon.alone ? this.app.lexicon.putAway() : r().close()));
+    on('dict-btn', () => (this.panelMode === 'dicts' ? this.closePanel() : this.openDictionaries()));
     on('rb-prev', () => r().prev());
     on('rb-next', () => r().next());
     on('rb-bookmark', () => r().toggleBookmark());
@@ -72,8 +75,12 @@ export class UI {
     on('rb-zoom', () => r().fullPage());
     on('bar-name', () => {
       if (this.app.reader.isOpen) this.openBook();
-      else this.openShelfPanel(this.app.shelf.rows[this.app.shelf.r]);
+      else if (this.app.lexicon.alone) this.openDictionaries();
+      // (from the table a step back, and from a bookcase up into the folder it lies in)
+      else if (this.app.bookcase.open) this.app.bookcase.into(null);
+      else this.app.bookcase.stepBack();
     });
+    on('case-btn', () => this.app.bookcase.toggle());
     on('flag-tip', () => this.flagTipGo && this.flagTipGo());
     on('outra', () => r().outraPagina());
 
@@ -234,21 +241,36 @@ export class UI {
   }
 
   // ------------------------------------------------------------------ the bar
-  /** In a bookcase, the name of the shelf you are at stands in the bar. */
-  setShelfName(name) {
-    this.shelfName = name || '';
+  /** In a bookcase, the name of the shelf you are at stands in the bar, and the folders on it down to the book in front: [shelf, folder …]. */
+  setShelfName(names) {
+    this.shelfName = names || [];
     this.syncName();
   }
 
+  /** You stand before the bookcase, or at the table. */
+  setCase(on) {
+    $('case-btn').setAttribute('aria-pressed', String(on));
+  }
+
   syncName() {
-    const m = this.reading && this.app.reader.meta;
-    const name = m ? m.title : this.reading ? '' : this.shelfName;
-    $('bar-name').textContent = name || '';
-    $('bar-name').hidden = !name;
+    const { lexicon } = this.app;
+    const m = this.reading && !this.consulting && this.app.reader.meta;
+    const name = m ? m.title : this.consulting ? lexicon.at?.dict.label : this.reading ? '' : this.shelfName;
+    const el = $('bar-name');
+    // (too long: what lies between goes first, then where it begins; the folder itself is always said)
+    const path = Array.isArray(name) ? name.filter(Boolean) : name ? [name] : [];
+    const ways = path.length > 2 ? [path, [path[0], '…', ...path.slice(-2)], [path[0], '…', path[path.length - 1]], ['…', path[path.length - 1]]] : [path];
+    el.hidden = !path.length;
+    for (const w of ways) {
+      el.textContent = w.join(' › ');
+      if (el.scrollWidth <= el.clientWidth + 1) break;
+    }
+    el.setAttribute('aria-label', path.join(', '));
     this.syncFinder();
     $('type-btn').hidden = !(m && m.text);
     nameIt($('now-btn'), this.reading ? tr('Contents and notes') : tr('All books'));
-    nameIt($('find-btn'), this.reading ? tr('Search in this book') : tr('Search your books'));
+    nameIt($('find-btn'), this.consulting ? tr('Search in this dictionary') : this.reading ? tr('Search in this book') : tr('Search your books'));
+    $('find-btn').disabled = !this.consulting && !this.app.metas.length;
   }
 
   setCount(n) {
@@ -274,6 +296,17 @@ export class UI {
     this.lasting = on && !this.rato; // (a book just opened: the bars wait for the first page you turn)
     if (on && this.rato) this.setChrome(false);
     else this.pokeChrome();
+  }
+
+  /** A dictionary lies on the desk with no book open: the bar over it is a book's, but without what is only for a book of yours. */
+  setConsulting(on) {
+    this.consulting = on;
+    this.body.toggleAttribute('data-consult', on);
+    this.setReading(on);
+    $('tray').hidden = true;
+    this.lasting = false; // (there is print under the bar)
+    if (on) this.pokeChrome();
+    if (this.app.lighting.dark) this.app.reTheme();
   }
 
   setChrome(shown) {
@@ -370,7 +403,7 @@ export class UI {
   }
 
   chromeHeld() {
-    const r = this.app.reader;
+    const r = this.consulting ? this.app.lexicon.reader : this.app.reader;
     if (this.rato && r && r.phase === 'reading') return !!(this.chromeHover || this.presa('cima') || this.presa('baixo'));
     return !!(this.panelMode || this.chromeHover || this.popped || !r || !r.isOpen || r.phase !== 'reading');
   }
@@ -575,7 +608,7 @@ export class UI {
   }
 }
 
-for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI, VozUI, IaUI, DicUI, CartelaUI]) {
+for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI, VozUI, IaUI, DicUI, CartelaUI, DictsUI]) {
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;
   Object.defineProperties(UI.prototype, props);

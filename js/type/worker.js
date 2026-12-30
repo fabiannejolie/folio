@@ -107,13 +107,24 @@ function mapOf(made, story) {
   };
 }
 
-async function set({ key, file, choice, only = 0, cover = false }, step) {
+/** For readers that know nothing of a shelf (Galley): a book read from the right has its first page first, and says how it is read. */
+function firstFirst({ pdf, front }) {
+  const N = pdf.pages.length;
+  pdf.pages.reverse();
+  for (const o of pdf.outline) o.page = N - 1 - o.page;
+  pdf.labels = [...(front ? [{ from: 0, style: 'r', start: 1 }] : []), { from: front, style: 'D', start: 1 }];
+  pdf.leftward = true;
+}
+
+async function set({ key, file, choice, only = 0, cover = false, plain = false }, step) {
   const story = await storyOf(key, file, (x) => step(0.3 * x));
   if (!story) return { need: true };
   const look = lookFor(choice || {}, story);
   const { type, hyphens } = await prepare(look, story, { bin, text });
   const book = look.columnar ? new Columns(story, look, type) : new Book(story, look, type, hyphens);
   const made = book.make({ only, step: (x) => step(0.3 + 0.6 * x) });
+  const map = only || plain ? null : mapOf(made, story);
+  if (plain && made.rtl) firstFirst(made);
   const pdf = await made.pdf.save();
   return {
     pdf,
@@ -122,8 +133,9 @@ async function set({ key, file, choice, only = 0, cover = false }, step) {
     rtl: !!made.rtl,
     style: look.id,
     sheet: look.sheet || (look.paper ? { type: look.paper } : null),
-    ...(only ? {} : { map: mapOf(made, story), about: about(story) }),
-    ...(cover && story.cover && story.cover.bytes ? { cover: { type: story.cover.type, bytes: story.cover.bytes.slice() } } : {}),
+    ...(map && { map }),
+    ...(only ? {} : { about: about(story) }),
+    ...(cover && story.cover && story.cover.bytes ? { cover: { type: story.cover.type, bytes: story.cover.bytes.slice(), plain: !!story.cover.plain } } : {}),
   };
 }
 

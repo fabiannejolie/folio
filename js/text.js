@@ -13,7 +13,7 @@ const LIKE = { ς: 'σ', v: 'u', j: 'i', ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', 
 const GONE = /[\u0640\u05be\u05f3\u05f4\p{M}\p{Sk}\p{Cf}\u00ad\u2010\u2011¬\-'’‘ʼʹ′`´"“”„«»]/u;
 const folded = new Map();
 /** One character as it is compared: '' for what doesn't count. */
-function foldChar(c) {
+export function foldChar(c) {
   let f = folded.get(c);
   if (f !== undefined) return f;
   f = '';
@@ -29,7 +29,7 @@ function foldChar(c) {
 
 // (Chinese runs on from line to line without a space)
 const LONG = /([\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60]) *\n *(?=[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60])/g;
-const HAN = /[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60]/;
+export const HAN = /[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff60]/;
 /** A text as it is compared, and for each of its characters where it came from: { f, at }. */
 export function fold(s) {
   let f = '';
@@ -169,12 +169,12 @@ export async function readPage(doc, n, place = 0) {
       // (a line from the right goes on at its left; a few Latin words in it begin further on, and come back)
       const back = level && (left || L.left) && x1 < L.qx + 0.6 * L.hy;
       if (back || (level && L.left && x0 > L.wx - 0.6 * L.hy && x1 < L.px)) {
-        if ((back ? L.qx - x1 : x0 - L.wx) > 0.16 * Math.min(h, L.hy)) if (!/[\s\u00ad]$/.test(str) && !/^\s/.test(it.str)) add(' ', ox + x1 * sx, ox + Math.max(x1, L.qx) * sx);
+        if ((back ? L.qx - x1 : x0 - L.wx) > 0.16 * Math.min(h, L.hy)) if (!/[\s\u00ad]$/.test(str.slice(-1)) && !/^\s/.test(it.str)) add(' ', ox + x1 * sx, ox + Math.max(x1, L.qx) * sx);
       } else if (!level || x0 <= L.px - 0.6 * L.hy || x0 >= L.px + 2.6 * Math.max(h, L.hy)) close();
-      else if (x0 - L.px > 0.16 * Math.min(h, L.hy) && !/[\s\u00ad]$/.test(str) && !/^\s/.test(it.str)) add(' ', ox + L.px * sx, ox + x0 * sx);
+      else if (x0 - L.px > 0.16 * Math.min(h, L.hy) && !/[\s\u00ad]$/.test(str.slice(-1)) && !/^\s/.test(it.str)) add(' ', ox + L.px * sx, ox + x0 * sx);
     }
     if (!it.str.trim()) {
-      if (L && !/\u00ad$/.test(str)) add(it.str, ox + x0 * sx, ox + x1 * sx);
+      if (L && !/\u00ad$/.test(str.slice(-1))) add(it.str, ox + x0 * sx, ox + x1 * sx);
       if (it.hasEOL) close();
       continue;
     }
@@ -215,7 +215,7 @@ export async function readPage(doc, n, place = 0) {
   }
   close();
   page.cleanup();
-  if (!place) return { str };
+  if (!place) return { str, lines };
   // from each line to the one under it
   for (const l of lines) {
     let d = Infinity;
@@ -323,7 +323,7 @@ function readColumns(items, styles, vp, place) {
 
 const OURS = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
 const LETTER = /[\p{L}\p{M}\p{N}\p{Sk}'’ʼ\u00ad]/u;
-const ONE = /[\u3400-\u9fff\uf900-\ufaff\ud840-\udfff]/;
+const ONE = /[\u3400-\u9fff\uf900-\ufaff\ud840-\ud888\udc00-\udfff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]/; // (Chinese; Thai, Lao, Burmese and Khmer)
 let words = null; // (which Chinese signs make a word, where the browser knows)
 
 /** The letter at a spot of the page: { line, i } (i between a line's a and b), or null further from any line than `slack` line heights. */

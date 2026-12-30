@@ -16,7 +16,7 @@ export const tile = (name, k, n, over = 0) => {
   return `background-image:url(${at(name)});background-size:${+(n * z * 100).toFixed(2)}% ${+(z * 100).toFixed(2)}%;background-position:${n > 1 ? (((k * z + over) / (n * z - 1)) * 100).toFixed(3) : 50}% ${over ? 50 : 0}%`;
 };
 export const LIGHT_TILES = ['candle', 'oil', 'desk', 'fire', 'sun', 'rain'];
-export const BOARD_TILES = ['none', 'painted', 'oak', 'glass'];
+export const TABLE_TILES = ['none', 'painted', 'oak', 'walnut', 'leather'];
 export const FACE_TILES = ['garamond', 'source', 'basker', 'termes', 'modern', 'fell', 'noto', 'inter', 'jost', 'courier'];
 export const SKIN_TILES = ['papyrus', 'parchment', 'bamboo', 'letter', 'indigo'];
 

@@ -12,6 +12,8 @@ const BOOK = 'M12 20c-2.3-1.4-5-1.7-8.2-1.2v-8.6c3.2-.5 5.9-.2 8.2 1.2 2.3-1.4 5
 export const ICON = {
   ...FIGURA,
   // the library
+  // (one of several: its dot is seen when it is the one)
+  one: svg('<circle cx="12" cy="12" r="7.6"/><circle class="in" cx="12" cy="12" r="3.9" fill="currentColor" stroke="none"/>'),
   arrange: svg('<path d="M8 19.2V5M4.2 8.8 8 5l3.8 3.8M16 4.8V19M12.2 15.2 16 19l3.8-3.8"/>'),
   plus: svg('<path d="M12 4.8v14.4M4.8 12h14.4"/>'),
   minus: svg('<path d="M4.8 12h14.4"/>'),
@@ -34,9 +36,11 @@ export const ICON = {
   left: svg('<path d="M14.8 4.8 7.6 12l7.2 7.2"/>'),
   right: svg('<path d="M9.2 4.8l7.2 7.2-7.2 7.2"/>'),
   cartela: svg('<path d="M4.6 3.8h14.8v11.4l-5 5H4.6z"/><path d="M14.4 20v-4.8h4.8"/><path d="M11.6 13.4c-1.6-1.2-3.4-2.5-3.4-4.2 0-1.1.8-1.8 1.7-1.8.8 0 1.4.5 1.7 1.2.3-.7.9-1.2 1.7-1.2.9 0 1.7.7 1.7 1.8 0 1.7-1.8 3-3.4 4.2z" fill="currentColor" stroke-width="0.8"/>'),
+  lexicon: svg('<path d="M5.4 19.2V5.4a2 2 0 0 1 2-2h11.4v14H7.3a1.9 1.9 0 0 0-1.9 1.8zm0 0A1.6 1.6 0 0 0 7.1 20.8h11.7v-3.4"/><path stroke-width="1.5" d="M15.4 7.1c-.6 3.6-1.8 6-3.5 6-1.3 0-2.1-1-2.1-2.8s.9-3.1 2.2-3.1c1.7 0 2.3 2.7 3.6 5.8"/>'),
   book: svg('<path d="M6 19V5.6a2 2 0 0 1 2-2h10.4v13.6H7.9A1.9 1.9 0 0 0 6 19zm0 0a1.6 1.6 0 0 0 1.7 1.5h10.7v-3.3"/>'),
   // (a lens over a letter, not the loupe that stands for a search)
   glass: svg('<circle cx="11" cy="10.6" r="7.3"/><path d="M16.4 15.9l4.2 4.4M8.2 13.7l2.8-6.6 2.8 6.6M9.1 11.7h3.8"/>'),
+  bookcase: svg('<path d="M4.4 3.8h15.2v16.4H4.4zM4.4 9.3h15.2M4.4 14.8h15.2M7.4 9.1V6.3M9.9 9.1V5.9M16.6 14.6v-2.9M14.1 14.6v-3.4M7.4 20v-2.9M9.9 20v-3.3"/>'),
   redo: svg('<path d="M15.6 4.8l4 4.1-4 4.1M19.2 8.9H9.8a5.2 5.2 0 0 0 0 10.4h3.4"/>'),
   fora: svg('<path d="M13.6 4.6h5.8v5.8M19 5l-8.2 8.2M17 13.6v4.2a1.6 1.6 0 0 1-1.6 1.6H6.2a1.6 1.6 0 0 1-1.6-1.6V8.6A1.6 1.6 0 0 1 6.2 7h4.2"/>'),
   undo: svg('<path d="M8.4 4.8 4.4 8.9l4 4.1M4.8 8.9h9.4a5.2 5.2 0 0 1 0 10.4h-3.4"/>'),

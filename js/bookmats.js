@@ -9,6 +9,7 @@ import { roomUniforms, ROOM_GLSL } from './room.js';
 import { FAR_CM, NEAR_CM } from './papermaps.js';
 import { CLEAN, FALTA_GLSL, faltaUniforms, LEAF_YEARS_GLSL, NOISE_GLSL, RUB_GLSL, scuffs, SCUFF_CM, YEARS_GLSL } from './years.js';
 import { LAMP_GLSL, PAST_RIMS_GLSL, roomLight } from './roomlight.js';
+import { TOP_GLSL, topUniforms } from './table.js';
 
 // Day on a flat open page gives the paper exactly the tone it has always had in Folio.
 const EXPO = 'vec3(1.081, 1.061, 1.056)';
@@ -1197,9 +1198,12 @@ uniform vec3 under;
 uniform float black;
 uniform vec4 dish[2]; // the lamps' feet: where, how wide, how much of them is there
 uniform vec4 lies; // the book on it: from x, to x, half its height, how thick it is
+uniform float over; // 1: something lies under the book, and all that falls on it from here is the book's shade
 uniform vec4 swing; // the left half on its way down: where its edge is (out from the gutter, up), half its height, how far from lying
 ${PAST_RIMS_GLSL}
-// What of the light above gets past a cover standing up at a slant from the gutter: a soft shade that draws in and
+#define FOLIO_TEX texture2D
+#define FOLIO_GRAD texture2DGradEXT
+${TOP_GLSL}// What of the light above gets past a cover standing up at a slant from the gutter: a soft shade that draws in and
 // sharpens as the cover comes down.
 float pastCover(vec3 p) {
   float x = -p.x;
@@ -1233,7 +1237,7 @@ void main() {
     if (dish[i].w <= 0.0) continue;
     float q = length(vP.xy - dish[i].xy);
     ring *= 1.0 - 0.6 * dish[i].w * exp(-max(0.0, q / dish[i].z - 0.94) * 4.5);
-    float own = mix(1.0, pastRims(i, q), dish[i].w);
+    float own = mix(1.0, pastRims(i, q), dish[i].w * (1.0 - over)); // (on what lies there instead, it falls otherwise)
     if (i == 0) g0 *= own;
     else g1 *= own;
   }
@@ -1256,13 +1260,24 @@ void main() {
 #endif
   // (the window's light is a little warm, the room's a little cool: together the wall's own colour)
   vec3 day = (vec3(0.48, 0.5, 0.526) * gets.x * domeK * (1.0 - 0.16 * soft) + vec3(0.52, 0.5, 0.474) * gets.w * s.x * nearer(vP * 1.5) * keyK * (1.0 - 0.42 * soft)) * ring;
-  vec3 want = folioEase(mix(paint * (day + lamps), vec3(0.03, 0.027, 0.023) * lamps, black));
+  vec3 own = topAt(vP.xy, paint);
+  // (in a black room a table of wood is seen by the lamps, and hardly by day)
+  vec3 want = folioEase(mix(own * (day + lamps), top > 0.5 ? own * (0.3 * day + lamps) : vec3(0.03, 0.027, 0.023) * lamps, black));
   want = mix(want * 12.92, 1.055 * pow(max(want, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, want));
   vec3 r = mix(vec3(1.0), want / max(under, vec3(1e-3)), step(1e-3, under));
   float m = min(1.0, min(r.r, min(r.g, r.b)));
   vec3 add = max(vec3(0.0), want - under * m);
-  float dither = (folioHash(gl_FragCoord.xy) - 0.5) / 255.0;
   float veil = 1.0 - m;
+  if (over > 0.0) {
+    float b0 = flameP0.w * max(0.0, d0.z) / (r0 * sqrt(r0));
+    float b1 = flameP1.w * max(0.0, d1.z) / (r1 * sqrt(r1)) * shadeAtLamp(vP) * beamAt(vP);
+    vec3 bare = vec3(0.48, 0.5, 0.526) * domeK + vec3(0.52, 0.5, 0.474) * nearer(vP * 1.5) * keyK + bothLamps(b0 * flame0, b1 * flame1);
+    vec3 left = (vec3(0.48, 0.5, 0.526) * gets.x * domeK * (1.0 - 0.16 * soft) + vec3(0.52, 0.5, 0.474) * gets.w * s.x * nearer(vP * 1.5) * keyK * (1.0 - 0.42 * soft)) + bothLamps(g0 * flame0, g1 * flame1);
+    float k = clamp(dot(left, vec3(1.0)) / max(1e-4, dot(bare, vec3(1.0))), 0.0, 1.0);
+    veil = mix(veil, 1.0 - pow(k, 0.4545), over);
+    add *= 1.0 - over;
+  }
+  float dither = (folioHash(gl_FragCoord.xy) - 0.5) / 255.0;
   gl_FragColor = vec4(add + step(0.002, dot(add, vec3(1.0))) * dither, veil + step(0.002, veil) * dither) * strength;
 }`,
       {
@@ -1272,6 +1287,8 @@ void main() {
         black: { value: 0 },
         dish: { value: [new THREE.Vector4(), new THREE.Vector4()] },
         lies: { value: new THREE.Vector4(-16, 16, 11.5, 2) },
+        over: { value: 0 },
+        ...topUniforms,
         swing: { value: new THREE.Vector4() },
         rims: roomLight.rims,
         reach: roomLight.reach,

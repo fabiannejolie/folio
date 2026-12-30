@@ -27,8 +27,9 @@ export function newId() {
  *   sectionFor(file)  their section on it (a folder's subfolder), or null
  *   onAdded(meta)     after each book is stored
  *   about             from the catalogue: { source, title, author, sure (what it says of the book counts more than the file) }
- * @returns {Promise<{added: object[], skipped: string[], failed: string[], known: {meta, file}[]}>}
- *   known: files that were already in the library, with the book they are
+ * @returns {Promise<{added: object[], skipped: string[], failed: string[], known: {meta, file}[], twins: {meta, file}[]}>}
+ *   known: files that were already in the library, with the book they are; twins: those that came twice just now, with the book the first
+ *   of them has become, and when (at) it would have come here
  */
 export async function importFiles(files, existing, onProgress, { shelf = null, shelfName = null, order = null, sectionFor = null, onAdded = null, about = null } = {}) {
   const added = [];
@@ -36,7 +37,8 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
   const failed = [];
   const already = [];
   const byPrint = new Map(existing.filter((m) => m.fingerprint).map((m) => [m.fingerprint, m]));
-  const known = new Set(byPrint.keys());
+  const twins = [];
+  const fresh = new Map(); // what has come in just now: print → book
   const list = [...files];
   for (let i = 0; i < list.length; i++) {
     const file = list[i];
@@ -52,24 +54,29 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       const buf = await file.arrayBuffer();
       if (text) {
         const fp = await printOf(buf);
-        if (known.has(fp)) {
+        if (byPrint.has(fp) || fresh.has(fp)) {
           skipped.push(file.name);
           if (byPrint.has(fp)) already.push({ meta: await cameFrom(byPrint.get(fp), about), file });
+          else twins.push({ meta: fresh.get(fp), file, at: { addedAt: Date.now() + i, ...(order != null ? { order: order + i } : {}) } });
           continue;
         }
         const { meta, pdf, cover, made } = await makeBook(file, buf, fp, (x) => onProgress && onProgress(i + x - 0.5, list.length, file.name));
         Object.assign(meta, { addedAt: Date.now() + i, ...(about && { source: about.source }), ...(about && about.title && about.sure && { title: curly(about.title) }), ...(about && about.author && (about.sure || !meta.author) && { author: about.author }), shelf, shelfName, section: (shelf && sectionFor && sectionFor(file)) || null, ...(order != null ? { order: order + i } : {}) });
         await store.addBook(meta, pdf, cover, made);
-        known.add(fp);
+        fresh.set(fp, meta);
         added.push(meta);
         onAdded && onAdded(meta);
         continue;
       }
       doc = await openPdf(buf);
-      const fp = `${(doc.fingerprints && doc.fingerprints[0]) || ''}:${file.size}`;
-      if (known.has(fp)) {
+      let fp = `${(doc.fingerprints && doc.fingerprints[0]) || ''}:${file.size}`;
+      const had = byPrint.get(fp) || fresh.get(fp);
+      // (two forms from one program may begin alike and be as long: then what is in them counts)
+      if (had && !(await sameFile(await store.getFile(had.id).catch(() => null), buf))) fp += `:${await digest(buf)}`;
+      if (byPrint.has(fp) || fresh.has(fp)) {
         skipped.push(file.name);
         if (byPrint.has(fp)) already.push({ meta: await cameFrom(byPrint.get(fp), about), file });
+        else twins.push({ meta: fresh.get(fp), file, at: { addedAt: Date.now() + i, ...(order != null ? { order: order + i } : {}) } });
         continue;
       }
       let escan = await examinar(doc, renderPageToCanvas).catch((e) => (console.warn(tr('scan'), e), null));
@@ -119,7 +126,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       if (fromFor(meta) > 1) meta.from = fromFor(meta);
       if (!avesso) await namePages(meta, doc);
       await store.addBook(meta, new Blob([buf], { type: 'application/pdf' }), coverBlob);
-      known.add(fp);
+      fresh.set(fp, meta);
       added.push(meta);
       onAdded && onAdded(meta);
     } catch (err) {
@@ -130,8 +137,22 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
       if (doc) doc.destroy();
     }
   }
-  return { added, skipped, failed, known: already };
+  return { added, skipped, failed, known: already, twins };
 }
+
+/** Is that the file we have? Looked at in many places, not in all of a large one. (No file to compare with: it is taken for the same.) */
+async function sameFile(blob, buf) {
+  if (!blob) return true;
+  if (blob.size !== buf.byteLength) return false;
+  const [n, step] = [buf.byteLength, 65536];
+  const at = n <= 64 * step ? Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step) : Array.from({ length: 64 }, (_, i) => Math.floor((i * (n - step)) / 63));
+  for (const a of at) {
+    const [x, y] = [new Uint8Array(await blob.slice(a, a + step).arrayBuffer()), new Uint8Array(buf, a, Math.min(step, n - a))];
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  }
+  return true;
+}
+const digest = async (buf) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** (it was here before the catalogue brought it: now it is known there too) */
 async function cameFrom(meta, about) {
@@ -210,26 +231,14 @@ export async function makeBook(file, buf, fingerprint, step) {
 const HIDDEN = (seg) => seg.startsWith('.') || seg === '__MACOSX';
 
 /**
- * Sort a folder's files into shelves: the folder itself becomes a shelf (several dropped folders, several
- * shelves) and each subfolder a section on it ("Ancient / Greek" for a folder inside a folder). Hidden files
- * and macOS's "._" companions are left out. `pathOf(file)` gives "Folder/Sub/file.pdf".
- * @returns {{ name: string, files: File[], sectionOf: Map<File, string|null> }[]}
+ * What there is to read in folders that are added, in the folders' own order: [{ file, parts: [folder …, file's name] }]. Hidden files and
+ * macOS's "._" companions are left out. `pathOf(file)` gives "Folder/Sub/file.pdf". (Where it all goes: places.js, destine.)
  */
-export function folderShelves(files, pathOf = (f) => f.webkitRelativePath || f.name) {
-  const out = new Map();
-  const list = [...files]
-    .map((f) => ({ f, parts: pathOf(f).split('/').filter(Boolean) }))
-    .filter(({ f, parts }) => (isPdf(f) || isText(f)) && !parts.some(HIDDEN))
+export function folderFiles(files, pathOf = (f) => f.webkitRelativePath || f.name) {
+  return [...files]
+    .map((file) => ({ file, parts: pathOf(file).split('/').map((s) => s.trim()).filter(Boolean) }))
+    .filter(({ file, parts }) => (isPdf(file) || isText(file)) && !parts.some(HIDDEN))
     .sort((a, b) => collator.compare(a.parts.join('/'), b.parts.join('/')));
-  for (const { f, parts } of list) {
-    const name = parts.length > 1 ? parts[0] : '';
-    if (!out.has(name)) out.set(name, { name, files: [], sectionOf: new Map() });
-    const g = out.get(name);
-    g.files.push(f);
-    const sub = parts.slice(1, -1);
-    g.sectionOf.set(f, sub.length ? sub.join(' / ') : null);
-  }
-  return [...out.values()];
 }
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 

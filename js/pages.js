@@ -228,7 +228,7 @@ export class Pages {
         const W = Math.round(height * aspect);
         const how = { press: press && { ...press, perCm: height / this.d.Hp } };
         // (a finer one, for a closer look, is painted here: nothing is turning then, and it is to be there at once)
-        const painter = (behind || height <= this.texH) && (this.painters[lane] || this.painters[0]);
+        const painter = (behind || height <= this.texH || this.meta.lent) && (this.painters[lane] || this.painters[0]);
         const keep = height <= this.texH && this.kept;
         const canvas =
           (painter && (await painter.page({ n, W, H: height, ...how, sample: this.sampling(n), right: onRight(this.d.from, n), thumb: this.thumbSize(n), heavy: keep ? HEAVY : 0 }))) ||
@@ -319,7 +319,8 @@ export class Pages {
     const l = 2 * s + this.d.from - 1;
     const r = l + 1;
     // the place you are at comes first: what was meant for later, or for pages already leafed past, can go
-    renderQueue.cancelWhere((j) => j.ahead || j.page < l - 4 || j.page > r + 4);
+    const mine = this.meta.id + ':';
+    renderQueue.cancelWhere((j) => j.key.startsWith(mine) && (j.ahead || j.page < l - 4 || j.page > r + 4));
     clearTimeout(this._ahead);
     this._ahead = setTimeout(() => this.readAhead(), 1800);
     this.ageAhead();

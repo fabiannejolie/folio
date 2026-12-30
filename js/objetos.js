@@ -342,6 +342,33 @@ export const COISAS = {
     });
     return { geo: q.geo, arte, gira: 0.05 };
   },
+  estante() {
+    const q = new Peca();
+    q.por(caixa(46, 52, 1.6, 0.4), 'nogueira', [0, 0, 0]);
+    for (const x of [-21.5, 21.5]) q.por(caixa(3, 52, 9, 0.4), 'nogueira', [x, 0, 1.6]);
+    for (const y of [-24.5, -8.2, 8.2, 24.5]) q.por(caixa(40, 3, 9, 0.4), 'nogueira', [0, y, 1.6]);
+    const cores = ['vinho', 'azul', 'verde'];
+    [-23, -6.7, 9.7].forEach((y, l) => {
+      for (let i = 0; i < 6; i++) q.por(caixa(4.6, 9 + ((i * 2 + l) % 3), 6, 0.4), cores[(i + l) % 3], [-16 + 5.4 * i, y + 4.5 + ((i * 2 + l) % 3) / 2, 1.6]);
+    });
+    return { geo: q.geo, gira: 0.03 };
+  },
+  lexico() {
+    const q = new Peca();
+    q.por(caixa(40, 52, 1.6, 0.4), 'azul', [0, 0, 0]);
+    q.por(caixa(37.6, 49.4, 10, 0.2), 'papel', [0.8, 0, 1.4]);
+    q.por(caixa(40, 52, 1.6, 0.4), 'azul', [0, 0, 11]);
+    q.por(face(34, 46), 'azul', [0, 0, 12.7], [0, 0, 0], 1);
+    const arte = tela(34, 46, (g, W, H) => {
+      g.strokeStyle = '#e2bd6a';
+      g.lineWidth = 0.8;
+      g.strokeRect(-W / 2 + 1.6, -H / 2 + 1.6, W - 3.2, H - 3.2);
+      g.font = '400 25px "Folio Serif", Georgia, serif';
+      g.fillStyle = '#ecc877';
+      g.fillText('α', 0, -1);
+    });
+    return { geo: q.geo, arte, gira: 0.05 };
+  },
   indice() {
     // três fichas, a de cima com o sumário
     const q = new Peca();

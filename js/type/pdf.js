@@ -1,5 +1,6 @@
 // A PDF, written by hand: pages of type, rules, ornaments and pictures. Each face goes in with only the sorts that were
 // used, and says what every sort stands for, so the book can be searched, marked and copied like any other.
+// (The dictionaries' text is read straight out of these files by js/dict/volume.js: who writes them otherwise has to look there.)
 
 const enc = new TextEncoder();
 /** How many numbers were none so far (for the tests: there must be no such). */
@@ -39,7 +40,19 @@ function subset(ttf, keep) {
   const count = v.getUint16(tab.maxp[0] + 4);
   const long = v.getInt16(tab.head[0] + 50) === 1;
   const loc = (g) => (long ? v.getUint32(tab.loca[0] + g * 4) : v.getUint16(tab.loca[0] + g * 2) * 2);
-  const last = Math.max(0, ...keep);
+  // (a letter may be put together from others: ü from u and its dots. Those have to be there too)
+  for (const g of keep) {
+    let o = tab.glyf[0] + loc(g);
+    if (loc(g + 1) === loc(g) || v.getInt16(o) >= 0) continue;
+    o += 10;
+    for (let more = true; more; ) {
+      const how = v.getUint16(o);
+      keep.add(v.getUint16(o + 2));
+      o += 4 + (how & 1 ? 4 : 2) + (how & 8 ? 2 : how & 64 ? 4 : how & 128 ? 8 : 0);
+      more = !!(how & 32);
+    }
+  }
+  const last = [...keep].reduce((a, b) => Math.max(a, b), 0);
   const total = Math.min(count, last + 1);
   let size = 0;
   for (const g of keep) size += (loc(g + 1) - loc(g) + 3) & ~3;
@@ -115,9 +128,13 @@ export class Pdf {
     // goes to the right. Only a word keeps its own way within the room it takes (`box`: from where to where that is).
     this.mirror = false;
     this.box = null;
+    // (tight: along a line each run goes on where the one before it ended, and a line is told by how far it is from the last:
+    // the same page in half the bytes; for dictionaries, tools/dict)
+    this.tight = false;
   }
 
   page() {
+    if (this.tight && this.at) this.at.ops = [this.at.ops.join('\n')]; // (done with: it takes less room so)
     const p = { ops: [], faces: new Set(), images: new Set(), alpha: false };
     this.pages.push(p);
     this.at = p;
@@ -175,6 +192,8 @@ export class Pdf {
       ops.push(`${sc} Tz`);
       st.scale = sc;
     }
+    if (this.tight && !down) return this.along(face, e, g, xs, t, size * (sc / 100), x, base, up, size);
+    st.line = null;
     ops.push(down ? `0 -1 1 0 ${n2(x)} ${n2(this.y(base + xs[0]))} Tm` : `1 0 0 1 ${n2(x + xs[0])} ${n2(this.y(base))} Tm`);
     const k = size * (sc / 100);
     let pos = xs[0];
@@ -199,6 +218,50 @@ export class Pdf {
     if (lift) ops.push('0 Ts');
   }
 
+  /** The same as a part of its line (tight). k: a em, as wide as it is set. */
+  along(face, e, g, xs, t, k, x, base, up, size) {
+    const { ops, st } = this.at;
+    const at = x + xs[0];
+    const y = this.y(base);
+    const line = st.line || { x: 0, y: 0 };
+    let s = '[';
+    if (st.line && Math.abs(st.line.py - y) < 0.004 && Math.abs(at - st.line.px) < 60) {
+      const a = -Math.round(((at - line.px) / k) * 1000);
+      if (Math.abs(at - line.px) > 0.004 * size && a) {
+        s += a;
+        line.px += (-a / 1000) * k;
+      }
+    } else {
+      const [dx, dy] = [+n2(at - line.x), +n2(y - line.y)];
+      ops.push(st.line || st.fresh ? `${n2(dx)} ${n2(dy)} Td` : `1 0 0 1 ${n2(at)} ${n2(y)} Tm`);
+      line.x = st.line || st.fresh ? line.x + dx : +n2(at);
+      line.y = st.line || st.fresh ? line.y + dy : +n2(y);
+      line.px = line.x;
+      line.py = y;
+    }
+    st.fresh = false;
+    st.line = line;
+    s += '<';
+    let lift = 0;
+    for (let i = 0; i < g.length; i++) {
+      const off = x + xs[i] - line.px;
+      if (i && Math.abs(off) > 0.004 * size) {
+        const a = -Math.round((off / k) * 1000);
+        s += `>${a}<`;
+        line.px += (-a / 1000) * k;
+      }
+      if (up && (up[i] || 0) !== lift) {
+        lift = up[i] || 0;
+        ops.push(s + '>] TJ', `${n2(lift * size)} Ts`);
+        s = '[<';
+      }
+      s += hex4(this.code(e, face, g[i], t[i]));
+      line.px += (Math.round(((face.adv[g[i]] || 0) / face.upem) * 10000) / 10000) * k;
+    }
+    ops.push(s + '>] TJ');
+    if (lift) ops.push('0 Ts');
+  }
+
   /** A Latin word in a column of Chinese, turned to the right: its baseline at x, beginning at y. sh: its shape (faces.js). */
   turned(size, x, y, sh) {
     for (const r of sh.runs) this.run(r.face, size * r.size, x + r.rise * size, y, r.g, r.x.map((v) => v * size), r.t, 1, true);
@@ -207,6 +270,8 @@ export class Pdf {
   textBegin() {
     this.at.ops.push('BT');
     this.at.st.font = '';
+    this.at.st.line = null;
+    this.at.st.fresh = true;
   }
   textEnd() {
     this.at.ops.push('ET');
@@ -228,6 +293,8 @@ export class Pdf {
     const own = this.face(face);
     this.at.faces.add(e);
     this.at.st.font = '';
+    this.at.st.line = null;
+    this.at.st.fresh = false;
     let s = `/${e.id} ${n2(size)} Tf 100 Tz 1 0 0 1 ${n2(x)} ${n2(this.y(ys[0]))} Tm [<`;
     let pos = ys[0];
     for (let i = 0; i < g.length; i++) {
@@ -374,7 +441,7 @@ export class Pdf {
       marks = ` /Outlines ${root} 0 R`;
     }
     const labels = this.labels.length ? ` /PageLabels << /Nums [${this.labels.map((l) => `${l.from} << /S /${l.style} /St ${l.start} >>`).join(' ')}] >>` : '';
-    objs[catalog] = `<< /Type /Catalog /Pages ${tree} 0 R${marks}${labels}${this.info.lang ? ` /Lang (${this.info.lang.replace(/[^\w-]/g, '')})` : ''} >>`;
+    objs[catalog] = `<< /Type /Catalog /Pages ${tree} 0 R${marks}${labels}${this.leftward ? ' /ViewerPreferences << /Direction /R2L >>' : ''}${this.info.lang ? ` /Lang (${this.info.lang.replace(/[^\w-]/g, '')})` : ''} >>`;
     const info = add(`<< /Title ${text(this.info.title)} /Author ${text(this.info.author)} /Producer (Folio) >>`);
     // all of it in a row
     const parts = [];

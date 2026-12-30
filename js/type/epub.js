@@ -46,6 +46,7 @@ const em = (v) => {
 };
 const flat = (s) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]+/gu, '');
 
+const FREE = /gutenberg\.(?:org|net)|gutenberg-?de\b|projekt[ -]gutenberg|project gutenberg|zeno\.org|archive\.org|wikisource|wikibooks|feedbooks|manybooks|fadedpage|ebooks\.adelaide/i;
 /** What an EPUB says of itself, and its cover: enough for the shelf. */
 export async function readEpubMeta(bytes) {
   return (await openEpub(bytes)).meta;
@@ -78,6 +79,9 @@ async function openEpub(bytes) {
   const byHref = [...items.values()];
   const cov = all(md, 'meta').find((m) => m.a.name === 'cover');
   const cover = byHref.find((x) => /cover-image/.test(x.props)) || (cov && items.get(cov.a.content)) || byHref.find((x) => /^image\//.test(x.type) && /cover/i.test(x.href)) || null;
+  // (the free libraries put a picture on it that a machine has made, all alike and none of them good; one of them has painters)
+  const from = [...get('identifier'), ...get('source'), ...get('publisher')].map((n) => n.text).join(' ');
+  const plain = FREE.test(from) && !/standardebooks/i.test(from);
   const [title, after] = split(main ? main.text : '');
   const meta = {
     title: quoted(title),
@@ -88,7 +92,7 @@ async function openEpub(bytes) {
     year: +(date.text.match(/\b(1[4-9]\d\d|20\d\d)\b/) || [0])[0],
     publisher: (get('publisher')[0] || { text: '' }).text,
     gutenberg: /gutenberg/i.test(textOf(md)) || /gutenberg/i.test(src.slice(0, 6000)),
-    cover: cover && /^image\//.test(cover.type) ? { href: cover.href, type: cover.type, bytes: await zip.read(cover.href) } : null,
+    cover: cover && /^image\//.test(cover.type) ? { href: cover.href, type: cover.type, bytes: await zip.read(cover.href), plain } : null,
   };
   return { zip, opf, opfAt, items, meta };
 }
@@ -964,6 +968,12 @@ class Cutter {
   }
 
   head(n, lvl, c) {
+    // (a whole paragraph: a machine took its first words for a heading, as in EPUBs Project Gutenberg made of its oldest texts)
+    const all = textOf(n).replace(/\s+/g, ' ').trim();
+    if (all.length > 600 || (all.length > 240 && (all.match(/[.!?]["”’)]*\s+["“‘(]*\p{Lu}/gu) || []).length > 2)) {
+      if (this.pending && flat(all).startsWith(flat(this.pending.title).slice(0, 60))) this.pending = null;
+      return this.para({ ...n, tag: 'p' }, c);
+    }
     const runs = this.runs(n, { ...c, s: 0 }).filter((r) => !r.img && !r.im).map((r) => (r.br ? { t: ' ', s: 0 } : { ...r, ...(r.t !== undefined ? { s: r.s & I } : {}) }));
     const words = runs.map((r) => r.t || '').join('').replace(/\s+/g, ' ').trim();
     const ims = this.runs(n, c).filter((r) => r.img);

@@ -110,6 +110,10 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
+:is(.btn, .ib):is(a) {
+  color: inherit;
+  text-decoration: none;
+}
 button:disabled {
   opacity: 0.3;
   cursor: default;
@@ -135,7 +139,8 @@ svg {
   outline: none;
 }
 body[data-mode='shelf'] .r,
-body[data-mode='reading'] .s {
+body[data-mode='reading'] .s,
+body[data-consult] :is(#now-btn, #type-btn, #details-btn) {
   display: none;
 }
 
@@ -185,6 +190,8 @@ body[data-mode='reading'] .cap,
 .ib:active,
 .ib[aria-expanded='true'],
 #settings-btn[aria-pressed='true'],
+#dict-btn[aria-pressed='true'],
+#case-btn[aria-pressed='true'],
 #details-btn[aria-pressed='true'],
 #now-btn[aria-pressed='true'],
 #rb-mag[aria-pressed='true'],
@@ -813,6 +820,140 @@ input[type='range']::-moz-range-thumb {
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
 }
 
+/* the sign of the dictionaries fills while one is fetched */
+#picked .comes svg {
+  opacity: 0.35;
+}
+#picked .comes {
+  position: relative;
+}
+#picked .comes::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: conic-gradient(var(--fg) calc(var(--at, 0) * 360deg), var(--fill2) 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+/* dictionaries to choose from */
+#dicts {
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  min-width: 230px;
+  max-width: min(400px, calc(100vw - 20px));
+  padding: 6px;
+  z-index: 14;
+}
+#dicts[hidden] {
+  display: none;
+}
+#dicts .rows {
+  margin: 0;
+  justify-self: stretch;
+}
+#dicts .rows small {
+  color: var(--text2);
+  white-space: nowrap;
+}
+#dicts .rows .w {
+  flex: 1;
+  padding: 4px 0;
+}
+#dicts .rows .w > b {
+  font-weight: 400;
+}
+#dicts .rows .state:empty {
+  display: none;
+}
+/* … and in the catalogue: one that is here can be thrown away */
+/* the folders of a shelf */
+.card.tree .branch {
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--d) * 16px);
+}
+.card.tree input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  text-overflow: ellipsis;
+}
+.card.tree .n {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 46px;
+  padding: 0 8px 0 10px;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+.card.tree .n svg {
+  width: 16px;
+  height: 16px;
+}
+#found-folders {
+  margin-bottom: 14px;
+}
+.rows .place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* yours, and those there are */
+.cat li.has + li:not(.has) {
+  margin-top: 22px;
+}
+.cat li.has {
+  display: flex;
+  align-items: center;
+}
+.cat li.has > button:first-child {
+  flex: 1;
+}
+.cat .one {
+  color: var(--text2);
+}
+.cat .one .in {
+  opacity: 0;
+}
+.cat li.has > .one[aria-pressed='true'],
+.cat li.has > .one[aria-pressed='true'] svg {
+  color: var(--fg);
+  opacity: 1;
+}
+.cat .one[aria-pressed='true'] .in {
+  opacity: 1;
+}
+.cat li.has > .ib {
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  justify-content: center;
+}
+/* over the lexicon: other words a form may be of, and the way back */
+#lexicon-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+  border-radius: 23px;
+  z-index: 12;
+  --from: 5px;
+}
+#lexicon-bar[hidden] {
+  display: none;
+}
+#lexicon-bar [data-word] {
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 23px;
+  font: 400 18px/1 var(--serif);
+  color: var(--text2);
+}
+#lexicon-bar [data-word][aria-pressed='true'] {
+  color: var(--fg);
+  background: var(--fill2);
+}
+
 /* ------------------------------------------------------------------ typing on the page: a caret, and the field nobody sees */
 #note-in {
   position: fixed;
@@ -1237,6 +1378,17 @@ input[type='range']::-moz-range-thumb {
 .finds button {
   align-items: baseline;
   padding: 9px 10px;
+}
+/* … in a dictionary, by the word it stands under */
+.finds .of {
+  max-width: 50%;
+  color: var(--fg);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+#find-what .ring {
+  align-self: center;
 }
 .more {
   width: 100%;
@@ -1901,10 +2053,11 @@ summary svg {
   outline: none;
 }
 #toast span {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 #toast i {
@@ -1930,8 +2083,25 @@ body[data-mode='reading']:not([data-chrome='hidden']) #toast {
   z-index: 5;
   pointer-events: none;
 }
-#empty button {
+#empty :is(button, a) {
   pointer-events: auto;
+}
+/* (not one of the ways to begin: it stands by itself, at the foot) */
+#empty-desktop {
+  position: absolute;
+  bottom: calc(var(--b, 0px) + 26px);
+  background: none;
+  color: var(--text2);
+}
+#empty-desktop span {
+  display: flex;
+}
+#empty-desktop svg {
+  width: 22px;
+  height: 22px;
+}
+#empty-desktop:hover {
+  color: var(--fg);
 }
 #empty-add {
   width: 104px;
@@ -1976,6 +2146,13 @@ body[data-mode='reading'] #empty {
   }
 }
 @media (max-width: 640px) {
+  /* (no room between the buttons: under them) */
+  body[data-mode='shelf'] #bar-name {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    max-width: 92vw;
+  }
   #tray {
     left: 8px;
     right: 8px;
@@ -2027,6 +2204,10 @@ body[data-mode='reading'] #empty {
   }
   .ib {
     min-width: 42px;
+  }
+  /* (nine of them on the shelf) */
+  body[data-mode='shelf'] #bar .ib {
+    min-width: min(42px, calc((100vw - 40px) / 9.2));
   }
   .cols {
     flex-direction: column;
@@ -2524,6 +2705,13 @@ body[data-mode='reading'] #bar-name {
 #rb-back > *,
 #rb-zoom {
   opacity: 0;
+}
+/* (um dicionário sozinho na mesa: nada mais está nela) */
+body[data-consult] #bar .ib > :is(svg, [data-i]) {
+  opacity: 1;
+}
+body[data-consult][data-mode='reading'] #bar-name {
+  color: var(--fg);
 }
 #bar {
   padding: calc(var(--t) + 4px) calc(var(--r) + 16px) 0 calc(var(--l) + 16px);

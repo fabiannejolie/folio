@@ -3,18 +3,18 @@
 // no menu da luz sorteia outra.
 import { LIGHTS } from './lighting.js';
 
-// parede, tábua, luz; de quanto a quanto vão os ajustes dela (o que falta fica como é de costume)
+// parede, mesa, luz; de quanto a quanto vão os ajustes dela (o que falta fica como é de costume)
 export const SALAS = [
   { nome: 'escritorio', wall: 'color', plank: 'oak', luz: 'desk', warmth: [2550, 2850], brightness: [0.95, 1.15] },
-  { nome: 'galeria', wall: 'dark', plank: 'glass', luz: 'desk', warmth: [2700, 3100], brightness: [1.05, 1.25] },
+  { nome: 'galeria', wall: 'dark', plank: 'leather', luz: 'desk', warmth: [2700, 3100], brightness: [1.05, 1.25] },
   { nome: 'lareira', wall: 'color', plank: 'oak', luz: 'fire', warmth: [1850, 2050], brightness: [1.1, 1.35] },
   { nome: 'cabana', wall: 'light', plank: 'oak', luz: 'fire', warmth: [1900, 2150], brightness: [1, 1.3] },
   { nome: 'lampiao', wall: 'light', plank: 'painted', luz: 'oil', warmth: [1950, 2200], brightness: [1.05, 1.3] },
   { nome: 'serao', wall: 'color', plank: 'painted', luz: 'oil', warmth: [1950, 2200], brightness: [1.1, 1.35] },
   { nome: 'manha', wall: 'light', plank: 'painted', luz: 'sun', time: [8, 10], brightness: [0.9, 1.1] },
   { nome: 'tarde', wall: 'light', plank: 'oak', luz: 'sun', time: [15.5, 17.5], brightness: [0.9, 1.15] },
-  { nome: 'crepusculo', wall: 'color', plank: 'glass', luz: 'sun', time: [17.5, 18.75], brightness: [1, 1.25] },
-  { nome: 'chuva', wall: 'light', plank: 'glass', luz: 'rain', warmth: [6000, 7000], brightness: [0.9, 1.15] },
+  { nome: 'crepusculo', wall: 'color', plank: 'walnut', luz: 'sun', time: [17.5, 18.75], brightness: [1, 1.25] },
+  { nome: 'chuva', wall: 'light', plank: 'walnut', luz: 'rain', warmth: [6000, 7000], brightness: [0.9, 1.15] },
   { nome: 'temporal', wall: 'color', plank: 'oak', luz: 'rain', warmth: [6200, 7200], brightness: [1, 1.25], liveliness: [1, 1.4] },
 ];
 const PASSO = { warmth: 25, time: 0.25, brightness: 0.05, liveliness: 0.05 };
@@ -46,11 +46,11 @@ export function estrear() {
 /** Outra sala, já. */
 export function mudarDeSala(app) {
   const L = app.lighting;
-  const s = sortear({ wall: app.theme, plank: app.plank, luz: L.room });
+  const s = sortear({ wall: app.theme, plank: app.table.style, luz: L.room });
   for (const [k, v] of Object.entries(s.ajustes)) L.set(s.luz, k, v);
   L.setChoice(s.luz);
   L.toggle(s.luz, true);
   app.setWall(s.wall);
-  app.setArrangement({ plank: s.plank });
+  app.setTable(s.plank);
   return s;
 }

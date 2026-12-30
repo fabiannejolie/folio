@@ -6,6 +6,7 @@ import { LV, NR } from './airleaf.js';
 import { clamp } from './anim.js';
 import { NARC, STATIONS } from './block.js';
 import { MARKER_COLORS, TOOL_KIND, inkSettings, makeStroke } from './ink.js';
+import { isGreek } from './dict/greek.js';
 import { firstInside, realPage } from './leaves.js';
 import { NUMS, pdfNames, plain, printedNumbers, BookText, Numbers, boxes, letterAt, wordAt } from './text.js';
 import * as store from './store.js';
@@ -211,6 +212,18 @@ export class Words {
     return hits.length;
   }
 
+  /** How far the words have been gone through: 0 … 1. */
+  get gone() {
+    return this.text.ready ? 1 : this.text.done / this.meta.pages;
+  }
+  /** The words round a find, and what its place is called. */
+  round(h) {
+    return this.text.around(h);
+  }
+  placeOf(h) {
+    return this.pageName(h.n);
+  }
+
   endSearch() {
     if (!this.search) return;
     this.search = null;
@@ -307,6 +320,7 @@ export class Words {
   pick(page, t, a, b) {
     this.picked = { page, t, a, b };
     this.showPicked();
+    if (this.aside) this.app.lexicon.foresee(this.pickedWord());
   }
 
   showPicked() {
@@ -360,6 +374,7 @@ export class Words {
 
   /** Let go: what can be done with it is shown beside it. */
   offerPicked() {
+    if (this.picked && this.aside && this.pickedWord()) return void this.app.ui.lookAgain();
     if (this.picked) this.app.ui.showPicked();
   }
 
@@ -400,6 +415,24 @@ export class Words {
     if (!P) return;
     this.dropPicked();
     this.app.voz.daqui(P.page, P.a);
+  }
+
+  /** … the first word of it (a Greek one before others), whole if a line's end divides it: to look it up. */
+  pickedWord() {
+    const P = this.picked;
+    if (!P) return '';
+    const { str } = P.t;
+    const before = /\S+[-\u00ad\u2010]\s*\n\s*$/.exec(str.slice(0, P.a));
+    const after = /^\S*[-\u00ad\u2010]\s*\n\s*\S+/.exec(str.slice(P.a));
+    const all = (before ? before[0] : '') + (after ? after[0] : str.slice(P.a, P.b));
+    const words = plain(all.replace(/[-\u00ad\u2010]\s*\n\s*/g, '')).split(/\s+/);
+    return words.find(isGreek) || words.find((w) => /\p{L}/u.test(w)) || '';
+  }
+
+  /** … and the lines around it: what language that is. */
+  pickedAround() {
+    const P = this.picked;
+    return P ? P.t.str.slice(Math.max(0, P.a - 700), P.b + 700) : '';
   }
 
   /** Highlight what is picked up. */

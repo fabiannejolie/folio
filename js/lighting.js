@@ -261,7 +261,7 @@ export class Lighting {
     const { app } = this;
     const lit = this.active;
     // from the shelf to the table with the book, and back
-    const goal = app.reader.isOpen && app.reader.phase !== 'closing' ? 1 : 0;
+    const goal = app.atTable ? 1 : 0;
     if (!lit.length) this.at = goal; // (the next light lit starts where it belongs, no glide)
     else if (this.at !== goal) this.at = clamp(this.at + (goal ? dt : -dt) / 1.1, 0, 1);
     let fps = 0;
@@ -306,7 +306,7 @@ export class Lighting {
     if (!lit.length) return;
     const { app } = this;
     const e = smoothstep(0, 1, this.at);
-    const F = [e < 1 && app.shelf.lampFrame(), e > 0 && app.reader.lampFrame()].map((f) => f || null);
+    const F = [e < 1 && app.shelf.lampFrame(), e > 0 && (app.lexicon.alone ? app.lexicon : app).reader.lampFrame()].map((f) => f || null);
     for (const s of lit) {
       const side = this.sideOf(s.id);
       s.side = side;

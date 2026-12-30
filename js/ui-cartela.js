@@ -53,6 +53,7 @@ export class CartelaUI {
     if (!r.isOpen || r.phase !== 'reading') return;
     this.closePanel();
     this.fecharDicionario(true);
+    app.lexicon.drop();
     this.closePopovers();
     if (r.tool) r.setTool(r.tool); // (a caneta fica no estojo)
     if (r.zoomed) r.home();

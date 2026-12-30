@@ -340,7 +340,7 @@ export class Book {
   /** Chinese: a line may end after any sign, but for some. */
   signs(out, text, style, lang, at, hyph) {
     const { type } = this;
-    for (const m of text.matchAll(/[\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]|[\ud840-\ud888][\udc00-\udfff]|[“”‘’…—·]+|[^\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\ud840-\ud888“”‘’…—·]+/gu)) {
+    for (const m of text.matchAll(/[\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{323ff}]|[“”‘’…—·]+|[^\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{323ff}“”‘’…—·]+/gu)) {
       const t = m[0];
       const last = out[out.length - 1];
       const own = isHan(t.codePointAt(0)) || /[“”‘’…—·]/.test(t);
@@ -893,6 +893,7 @@ export class Book {
       rows.push({ gap: 1, i: rows[rows.length - 1].i });
       y += L;
     }
+    const head = rows.length;
     while (i < end) {
       const R = this.rowsOf(i);
       const { blocks } = this.story;
@@ -956,7 +957,7 @@ export class Book {
       i++;
       k = 0;
     }
-    return { rows, foot, carry: left, next: [i, k], done: i >= end && !held.length, y, H, shut, held };
+    return { rows, foot, carry: left, next: [i, k], done: i >= end && !held.length, y, H, shut, held, head };
   }
 
   /** How bad it is to end a page here, and what would have to go over instead: { bad, back (rows to take back) }. */
@@ -967,20 +968,21 @@ export class Book {
     // (what is taken back may leave something else at the foot that can't stand there: a heading over a first line)
     while (!p.done && rows.length) {
       const v = this.ending(rows, next);
-      if (!v.back) break;
-      bad += back ? 30 * v.back : v.bad;
-      back += v.back;
-      const cut = rows[rows.length - v.back];
-      if (!cut) break;
+      // (a picture from the page before stays at the head, with the empty line under it: the text that followed it is printed already)
+      const can = Math.min(v.back, rows.length - (p.head || 0));
+      if (can <= 0) break;
+      bad += back ? 30 * can : v.bad;
+      back += can;
+      const cut = rows[rows.length - can];
       next = [cut.i, this.rowsOf(cut.i).indexOf(cut)];
-      rows = rows.slice(0, -v.back);
+      rows = rows.slice(0, -can);
     }
     return { bad, back };
   }
 
   ending(rows, [i, k]) {
     const last = rows[rows.length - 1];
-    const nx = this.rowsOf(i)[k];
+    const nx = this.story.blocks[i] ? this.rowsOf(i)[k] : null; // (none: only a picture is still to come)
     // a heading, or a line that must have company, at the foot
     let back = 0;
     // (also when there was still room for the empty line after it, but not for the picture)

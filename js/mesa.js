@@ -16,12 +16,14 @@ const TUDO = [
   ['now-btn', 'indice', 'cima', { soma: true }],
   ['find-btn', 'lupa', 'cima', { soma: true }],
   ['sort-btn', 'lombadas', 'cima', { soma: true }],
+  ['case-btn', 'estante', 'cima'],
   ['bar-name', 'placa', 'cima', { larga: true, lendo: true }],
   ['rb-bookmark', 'fita', 'cima'],
   ['rb-cartela', 'folhinha', 'cima'],
   ['type-btn', 'tipo', 'cima'],
   ['details-btn', 'exlibris', 'cima', { soma: true }],
   ['cesto-btn', 'cesto', 'cima', { soma: true }],
+  ['dict-btn', 'lexico', 'cima'],
   ['light-btn', 'fosforos', 'cima'],
   ['add-btn', 'pacote', 'cima'],
   ['settings-btn', 'engrenagem', 'cima'],
@@ -64,7 +66,7 @@ export class Mesa {
     const muda = () => this.medirJa();
     const olho = new MutationObserver(muda);
     for (const id of ['bar', 'tray']) olho.observe($(id), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'aria-pressed', 'aria-expanded', 'data-on', 'data-side'] });
-    olho.observe(document.body, { attributes: true, attributeFilter: ['data-mode', 'data-cima', 'data-baixo', 'data-tool', 'data-dic', 'data-cartela', 'data-lampada'] });
+    olho.observe(document.body, { attributes: true, attributeFilter: ['data-mode', 'data-cima', 'data-baixo', 'data-tool', 'data-dic', 'data-consult', 'data-cartela', 'data-lampada'] });
     window.addEventListener('resize', muda);
     if (document.fonts) document.fonts.ready.then(() => this.refazer());
     this.nomes();
@@ -242,7 +244,7 @@ export class Mesa {
   medir() {
     this.velha = false;
     const { dataset: d } = document.body;
-    const lendo = d.mode === 'reading';
+    const lendo = d.mode === 'reading' && d.consult === undefined; // (com um dicionário sozinho na mesa os botões têm figura)
     const modo = lendo ? 'mesa' : 'parede';
     // um castiçal ou um candeeiro num canto: arrumam-se ao lado dele
     const luz = lendo && d.dic === undefined && d.cartela === undefined && this.app.lighting.active.find((l) => l.id === 'candle' || l.id === 'oil');

@@ -78,6 +78,7 @@ export class DicUI {
     }
     this.closePanel();
     this.fecharCartela(true);
+    this.app.lexicon.drop(); // (o outro dicionário sai da mesa)
     const frase = palavras.length === 1 ? this.fraseDe(page, a) : '';
     await preparar();
     if (!r.isOpen) return;

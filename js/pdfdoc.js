@@ -51,6 +51,20 @@ export const openBookPdf = async (bytes, meta, more) => {
   return meta.turned ? turnedDoc(doc) : doc;
 };
 
+/** “Le PÃ¨re Goriot”: UTF-8 that somebody took for Latin letters, as it was meant. “??????”: nothing. */
+export function mended(s) {
+  if (/^[?\s.,;:()-]*\?[?\s.,;:()-]*$/.test(s)) return '';
+  if (!/[\u00c2-\u00f4][\u0080-\u00bf\u20ac\u201a-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u2018-\u201d\u2013\u2014\u02c6\u02dc\u2122\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192]/.test(s)) return s;
+  const WIN = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+  const bytes = [...s].map((c) => (WIN.includes(c) ? 0x80 + WIN.indexOf(c) : c.charCodeAt(0)));
+  if (bytes.some((b) => b > 255)) return s;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes));
+  } catch {
+    return s;
+  }
+}
+
 export async function readMeta(doc, fileName) {
   let title = '';
   let author = '';
@@ -64,7 +78,7 @@ export async function readMeta(doc, fileName) {
       author = author || (md.metadata.get('dc:creator') || '').toString().trim();
     }
   } catch {}
-  const clean = (s) => s.replace(/\s+/g, ' ').replace(/^untitled$/i, '').trim();
+  const clean = (s) => mended(s).replace(/\s+/g, ' ').replace(/^untitled$/i, '').trim();
   title = clean(title);
   author = clean(author);
   // Titles like "Microsoft Word - foo.docx" or file paths are useless — prefer the file name.
