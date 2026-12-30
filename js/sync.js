@@ -55,8 +55,8 @@ function readState(text, name) {
   try {
     st = JSON.parse(text);
   } catch {}
-  if (st?.v > 1) throw new Error('Drive was written by a newer Folio: update this one');
-  if (st?.v !== 1 || !st.e || typeof st.gone !== 'number') throw new Error(`Can’t read ${name}`);
+  if (st?.v > 1) throw new Error(tr('Drive was written by a newer Folio: update this one'));
+  if (st?.v !== 1 || !st.e || typeof st.gone !== 'number') throw new Error(tr('Can’t read {0}', name));
   return st;
 }
 

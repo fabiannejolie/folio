@@ -348,7 +348,7 @@ async function textPicture(s, W, H) {
   ctx.translate(-x0, -y0);
   drawText(ctx, s, W, H);
   const png = await new Promise((r) => c.toBlob(r, 'image/png'));
-  if (!png) throw new Error('A text could not be drawn for the PDF.');
+  if (!png) throw new Error(tr('A text could not be drawn for the PDF.'));
   const [w, h] = [c.width / fine, c.height / fine];
   return { png: await png.arrayBuffer(), u: x0 / W, v: (y0 + h) / H, w, h };
 }

@@ -11,6 +11,7 @@
 import { clear as clearPages, drop } from './pagestore.js';
 import { drop as dropText } from './textstore.js';
 import { anotar, esquecer, trazerLivro } from './acervo.js';
+import { tr } from './i18n.js';
 
 const DB_NAME = 'folio-library';
 const DB_VERSION = 1;
@@ -110,7 +111,7 @@ export async function withRoom(save, free) {
       return await save();
     } catch (again) {
       if (again?.name !== 'QuotaExceededError') throw again;
-      throw Object.assign(new Error('No room left on this device'), { full: true });
+      throw Object.assign(new Error(tr('No room left on this device')), { full: true });
     }
   }
 }

@@ -15,6 +15,7 @@ import { makeSkin } from './binding.js';
 import { SHELF_SCALE as S } from './book3d.js';
 import { Board, caseFor, findNode, heightsOf, homeOf, plan, seenIn, showCover, treeOf } from './casebooks.js';
 import { CROWN, DEEP, FOOT, FRONT, HEAD, LAMP, PITCH, SPINES, STILE, THICK, dropJoinery, joinery, lookOf, woodOf } from './casework.js';
+import { tr } from './i18n.js';
 import { makeNiche } from './niche.js';
 import { bare } from './places.js';
 import { roomLight } from './roomlight.js';
@@ -183,7 +184,7 @@ export class Bookcase {
     this.titles = sibs.map((n) => ({ id: `~${n.key}`, title: this.nameOf(n) }));
   }
   nameOf(n) {
-    return n.up ? bare(n.name) || 'Shelf' : 'Library';
+    return n.up ? bare(n.name) || tr('Shelf') : tr('Library');
   }
 
   /** One of them: its frame, and what goes on which board. */

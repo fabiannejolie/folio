@@ -1,5 +1,6 @@
 // The person's own Google Drive, as far as Folio needs it: the files Folio put there itself, and no others (that is all
 // the permission it asks for covers, `drive.file`).
+import { tr } from './i18n.js';
 import { isApp } from './native.js';
 
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -35,7 +36,7 @@ async function fromAndroid(how) {
   try {
     return (await window.Capacitor.Plugins.Drive.token(how)).token;
   } catch (err) {
-    if (err.code === 'offline') throw new DriveError('Offline', { offline: true });
+    if (err.code === 'offline') throw new DriveError(tr('Offline'), { offline: true });
     throw new DriveError(err.message, { signin: err.code === 'signin' });
   }
 }
@@ -44,14 +45,14 @@ async function fromAndroid(how) {
 async function renew(stale) {
   if (isApp()) return fromAndroid({ stale });
   const res = await net('auth/token', { method: 'POST' });
-  if (res.status === 401) throw new DriveError('Sign in again', { signin: true });
-  if (!res.ok) throw new DriveError(`Signing in failed (${res.status})`, { status: res.status });
+  if (res.status === 401) throw new DriveError(tr('Sign in again'), { signin: true });
+  if (!res.ok) throw new DriveError(tr('Signing in failed ({0})', res.status), { status: res.status });
   return (await res.json()).token;
 }
 
 const net = (url, opts) =>
   fetch(url, opts).catch(() => {
-    throw new DriveError('Offline', { offline: true });
+    throw new DriveError(tr('Offline'), { offline: true });
   });
 
 async function call(url, opts = {}) {
@@ -65,7 +66,7 @@ async function call(url, opts = {}) {
     }
     const why = await res.json().then((j) => j.error, () => null);
     const full = why?.errors?.some((e) => e.reason === 'storageQuotaExceeded');
-    throw new DriveError(full ? 'Google Drive is full' : why?.message || `Google Drive: ${res.status}`, { status: res.status });
+    throw new DriveError(full ? tr('Google Drive is full') : why?.message || `Google Drive: ${res.status}`, { status: res.status });
   }
 }
 

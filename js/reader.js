@@ -282,7 +282,7 @@ export class Reader {
   /** Its PDF, and somebody who paints its pages in the background: [doc, painter or null]. */
   async bringDoc() {
     const blob = await store.getFile(this.meta.id);
-    if (!blob) throw new Error('The PDF file for this book is missing.');
+    if (!blob) throw new Error(tr('The PDF file for this book is missing.'));
     return Promise.all([blob.arrayBuffer().then((buf) => openBookPdf(buf, this.meta)), Painter.hire(blob, this.meta)]);
   }
   letDocsGo(docs, painters) {
