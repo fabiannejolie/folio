@@ -61,6 +61,7 @@ uniform vec4 boxA[${MAX}]; // middle x, z; cos and sin of its turn
 uniform vec4 boxB[${MAX}]; // half its width and depth (a round thing: its radius, -1); its foot and its top
 uniform vec3 boxC[${MAX}]; // its colour
 uniform int boxes;
+uniform int luzes; // sempre 4: de um laço com fim fixo o Windows faz uma cópia de covers() por volta, e compila cada uma por segundos
 
 vec2 into(vec4 a, vec2 d) { return vec2(d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z); }
 // The sky over a spot on the ground (or, on a wall, all it faces), cut into sixteen slices round it. Of each slice a box
@@ -210,9 +211,6 @@ void main() {
     else o.y = (o.y < 0.0 ? -1.0 : 1.0) * (B.y + 0.02);
     p.xz = A.xy + vec2(o.x * A.z + o.y * A.w, o.y * A.z - o.x * A.w);
   }
-  vec4 ok = vec4(0.0);
-  vec4 of0 = vec4(0.0);
-  vec4 of1 = vec4(0.0);
   vec3 d0 = flameP[0].xyz - p;
   vec3 d1 = flameP[1].xyz - p;
   float l0 = length(d0);
@@ -225,12 +223,29 @@ void main() {
   vec2 ar = normalize(r.xz);
   float er = asin(clamp(r.y, -1.0, 1.0));
   vec4 mir = vec4(0.0);
+  // a janela, as duas lâmpadas e o que se espelha: para onde ficam, a que altura, de que tamanho, a que distância
+  vec2 dir[4] = vec2[4](ak, normalize(d0.xz), normalize(d1.xz), ar);
+  float el[4] = float[4](ek, atan(d0.y, length(d0.xz)), atan(d1.y, length(d1.xz)), er);
+  bool wall = lies < 0.5 && p.z < ground.x + 0.5; // (not on a board's front edge)
+  vec2 tam[4] = vec2[4](
+    vec2(0.33, 0.4),
+    vec2(clamp((wall ? 5.0 : 2.2) * flameP[0].w / l0, 0.05, 0.5)),
+    vec2(clamp((beamOn > 0.5 ? 1.0 : wall ? 5.0 : 2.2) * flameP[1].w / l1, 0.02, 0.5)),
+    ground.z > 0.5 ? vec2(0.06, 0.05) : vec2(0.14, 0.1)); // (wood is less smooth than the paper sweep)
+  float longe[4] = float[4](1e4, length(d0.xz), length(d1.xz), 1e4);
+  bool liga[4] = bool[4](true, has0, has1, ground.w > 0.0 && lies > 0.5);
+  vec4 tapa[3] = vec4[3](vec4(0.0), vec4(0.0), vec4(0.0)); // o que os livros tapam das três primeiras
   for (int i = 0; i < boxes; i++) {
     vec4 A = boxA[i];
     vec4 B = boxB[i];
+    vec2 ho, he;
+    float h0, h1;
     if (lies > 0.5) {
       if (B.y < 0.0 && B.w - p.y < 1.1) continue; // (a lamp's foot: see the last step, where its edge can be crisp)
-      hide(into(A, p.xz - A.xy), B.xy, B.z - p.y, B.w - p.y);
+      ho = into(A, p.xz - A.xy);
+      he = B.xy;
+      h0 = B.z - p.y;
+      h1 = B.w - p.y;
     }
     else {
       // on a wall close behind, a book stands out like a box on the ground
@@ -238,22 +253,31 @@ void main() {
       vec2 e = vec2(abs(A.z) * B.x + abs(A.w) * t, 0.5 * (B.w - B.z));
       float dz = abs(A.w) * B.x + abs(A.z) * t;
       float gap = A.y - dz - p.z; // (what touches the wall)
-      hide(vec2(p.x - A.x, p.y - 0.5 * (B.w + B.z)), e, gap > 0.6 ? gap : 0.0, A.y + dz - p.z);
+      ho = vec2(p.x - A.x, p.y - 0.5 * (B.w + B.z));
+      he = e;
+      h0 = gap > 0.6 ? gap : 0.0;
+      h1 = A.y + dz - p.z;
     }
-    // (books side by side each take their own part of a light: together all of it, with no chink between them)
-    ok = min(vec4(1.0), ok + covers(A, B, p, ak, ek, vec2(0.33, 0.4), 1e4));
+    hide(ho, he, h0, h1);
     // (a lamp's own foot, the round things here: see the last step, where its edge can be crisp)
     // On the wall behind them the books throw one broad soft shadow, as a full row does: no slips of light through the
     // chinks between them, or through the place the book you look at came out of.
-    bool wall = lies < 0.5 && p.z < ground.x + 0.5; // (not on a board's front edge)
     vec4 C = wall && B.y > 0.0 && B.x < 100.0 ? vec4(B.xy + vec2(0.6, 0.6 + 6.0 * smoothstep(0.5, 1.0, abs(A.z))), B.zw) : B;
-    if (has0 && B.y > 0.0) of0 = min(vec4(1.0), of0 + covers(A, C, p, normalize(d0.xz), atan(d0.y, length(d0.xz)), vec2(clamp((wall ? 5.0 : 2.2) * flameP[0].w / l0, 0.05, 0.5)), length(d0.xz)));
-    if (has1 && B.y > 0.0) of1 = min(vec4(1.0), of1 + covers(A, beamOn > 0.5 ? B : C, p, normalize(d1.xz), atan(d1.y, length(d1.xz)), vec2(clamp((beamOn > 0.5 ? 1.0 : wall ? 5.0 : 2.2) * flameP[1].w / l1, 0.02, 0.5)), length(d1.xz)));
-    if (ground.w > 0.0 && lies > 0.5) {
-      float w = dot(covers(A, B, p, ar, er, ground.z > 0.5 ? vec2(0.06, 0.05) : vec2(0.14, 0.1), 1e4), vec4(0.25)); // (wood is less smooth than the paper sweep)
-      mir += vec4(boxC[i] * w, w);
+    for (int k = 0; k < luzes; k++) {
+      bool lampada = k == 1 || k == 2;
+      if (!liga[k] || (lampada && B.y <= 0.0)) continue;
+      vec4 h = covers(A, k == 1 || (k == 2 && beamOn <= 0.5) ? C : B, p, dir[k], el[k], tam[k], longe[k]);
+      if (k == 3) {
+        float w = dot(h, vec4(0.25));
+        mir += vec4(boxC[i] * w, w);
+      }
+      // (books side by side each take their own part of a light: together all of it, with no chink between them)
+      else tapa[k] = min(vec4(1.0), tapa[k] + h);
     }
   }
+  vec4 ok = tapa[0];
+  vec4 of0 = tapa[1];
+  vec4 of1 = tapa[2];
   float a = 1.0 + 0.18 * n.y;
   float c = max(0.0, dot(n, keyDir));
   // (against the same spot with nothing on it, in full day: the page's own colour)
@@ -306,6 +330,7 @@ export class Stage {
       boxB: { value: v4() },
       boxC: { value: Array.from({ length: MAX }, () => new THREE.Vector3()) },
       boxes: { value: 0 },
+      luzes: { value: 4 },
       tShare: { value: this.fine.textures[0] },
       tMirror: { value: this.fine.textures[1] },
       levels: { value: new THREE.Vector3(1, 1, 1) },

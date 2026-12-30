@@ -538,7 +538,8 @@ void main() {
 
 // O que falta de todas as folhas do livro: uma linha para cada, ao longo da borda; quanto (da maior margem) falta na frente (R),
 // no alto (G) e no pé (B).
-const FALTA = /* glsl */ `${LEAF}
+const FALTA = /* glsl */ `uniform int lados; // sempre 3: de um laço com fim fixo o Windows faz uma cópia de perda() por volta, e compila cada uma por segundos
+${LEAF}
 void main() {
   float k = floor(vUv.y * leaf.y);
   vec3 falta = vec3(0.0), antes = vec3(-0.05), vivo = vec3(1.0);
@@ -547,7 +548,11 @@ void main() {
   float passo = funda / N;
   for (float i = 0.0; i < N; i++) {
     float e = (i + 0.5) * passo;
-    vec3 x = vec3(perda(vec2(size.x - e, vUv.x * size.y), k).x, perda(vec2(vUv.x * size.x, size.y - e), k).x, perda(vec2(vUv.x * size.x, e), k).x);
+    vec3 x = vec3(0.0);
+    for (int l = 0; l < lados; l++) {
+      vec2 p = l == 0 ? vec2(size.x - e, vUv.x * size.y) : vec2(vUv.x * size.x, l == 1 ? size.y - e : e);
+      x += perda(p, k).x * vec3(equal(ivec3(l), ivec3(0, 1, 2))); // (com x[l] = … ele desdobraria o laço)
+    }
     vec3 fim = e - passo * clamp(x / max(x - antes, vec3(1e-4)), 0.0, 1.0);
     falta = mix(falta, mix(vec3(e), max(vec3(0.0), fim), step(vec3(0.0), x)), vivo);
     vivo *= step(x, vec3(0.0));
@@ -663,12 +668,24 @@ export class Years {
       margens: { value: new THREE.Vector3() },
       cockle: { value: 0 },
       deckle: { value: 0 },
+      lados: { value: 3 },
     };
-    const mat = (fragmentShader) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    const mat = (fragmentShader, defines = {}) => new THREE.ShaderMaterial({ defines, uniforms: u, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
     this.u = u;
     this.stain = mat(STAIN);
     this.shape = mat(SHAPE);
+    this.contorno = mat(FALTA, { NITIDO: 1 });
     this.faltas = []; // o que falta das folhas de um livro: { key, map, v }
+  }
+
+  /** Os programas daqui, compilados enquanto ninguém espera por eles: todo livro novo chega com algum desgaste. */
+  warm() {
+    const { renderer, quad, cam } = this.paper;
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.clouds); // (um programa é feito para onde desenha)
+    const made = [this.contorno, this.stain, this.shape].map((m) => renderer.compileAsync(new THREE.Mesh(quad.geometry, m), cam));
+    renderer.setRenderTarget(was);
+    return Promise.all(made).catch(() => {});
   }
 
   /** The clouds everything here is made from. */
@@ -758,9 +775,6 @@ export class Years {
     u.book.value.set(part(7919), part(104729), part(1299709), part(15485863));
     u.dano.value.set(dano[0], dano[1]);
     u.margens.value.set(dano[2], dano[3], dano[4]);
-    if (!this.contorno) {
-      this.contorno = new THREE.ShaderMaterial({ defines: { NITIDO: 1 }, uniforms: u, vertexShader: VERT, fragmentShader: FALTA, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-    }
     this.paper.draw(this.contorno, map);
   }
 

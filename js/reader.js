@@ -131,6 +131,7 @@ export class Reader {
     if (this.model) return;
     this.prepare();
     const { app } = this;
+    app.shared.paper.years.warm();
     const g = new THREE.Group();
     const leaf = this.pool[0];
     fitPages(app.shared.paper);
