@@ -40,7 +40,7 @@ onde desenham (a tela e os quadros desfocados).
 - Modify: `css/app.css` (dentro de `@media (max-width: 900px)`, perto da linha 2840)
 - Test: `test/interface.test.mjs` (novo)
 
-- [ ] **Step 1: o teste que falha.** Criar `test/interface.test.mjs`:
+- [x] **Step 1: o teste que falha.** Criar `test/interface.test.mjs`:
 
 ```js
 // What the page shows: its bar on a phone, its words in Portuguese, and what a PDF says of itself, which is text and nothing more.
@@ -58,12 +58,12 @@ test('every button of the bar has its place on a phone', () => {
 });
 ```
 
-- [ ] **Step 2: ver falhar.** `node --import ./scripts/test-three.mjs --test test/interface.test.mjs` → falha com `[ 9 ]` em vez de `[ 10, 11 ]`.
-- [ ] **Step 3: a mudança.** Em `css/app.css`: `width: min(56px, calc((100vw - 20px) / 9));` passa a `width: min(56px, calc((100vw - 20px) / 10));`; e
+- [x] **Step 2: ver falhar.** `node --import ./scripts/test-three.mjs --test test/interface.test.mjs` → falha com `[ 9 ]` em vez de `[ 10, 11 ]`.
+- [x] **Step 3: a mudança.** Em `css/app.css`: `width: min(56px, calc((100vw - 20px) / 9));` passa a `width: min(56px, calc((100vw - 20px) / 10));`; e
   logo abaixo, em `body[data-mode='shelf'] #bar .ib`, `width: 46px;` passa a `width: min(46px, calc((100vw - 12px) / 11));`. Só esses dois:
   o `width: 46px;` de `#tray .ib` e de `.tray-tools button` fica.
-- [ ] **Step 4: ver passar** (o mesmo comando) e `npm test`.
-- [ ] **Step 5: commit** `Todos os botões da barra cabem no telefone`
+- [x] **Step 4: ver passar** (o mesmo comando) e `npm test`.
+- [x] **Step 5: commit** `Todos os botões da barra cabem no telefone`
 
 ### Task 2: os textos em português
 
@@ -71,7 +71,7 @@ test('every button of the bar has its place on a phone', () => {
 - Modify: `js/bookcase.js:186`, `js/reader.js:285`, `js/library.js:351`, `js/store.js:113`, `js/drive.js:38,47,48,54,68`, `js/sync.js:58,59`, `js/lang/pt.js`
 - Test: `test/interface.test.mjs`
 
-- [ ] **Step 1: o teste que falha.** Acrescentar a `test/interface.test.mjs`:
+- [x] **Step 1: o teste que falha.** Acrescentar a `test/interface.test.mjs`:
 
 ```js
 test('all that is said has its Portuguese', async () => {
@@ -91,8 +91,8 @@ test('all that is said has its Portuguese', async () => {
 });
 ```
 
-- [ ] **Step 2: ver falhar**: a lista traz nove erros sem `tr` (drive, library, reader, store, sync) e `js/ui-dicts.js: Remove {0}`.
-- [ ] **Step 3: a mudança.** Cada texto abaixo passa por `tr()`; os três arquivos que ainda não têm `tr` (`bookcase.js`, `store.js`, `drive.js`)
+- [x] **Step 2: ver falhar**: a lista traz nove erros sem `tr` (drive, library, reader, store, sync) e `js/ui-dicts.js: Remove {0}`.
+- [x] **Step 3: a mudança.** Cada texto abaixo passa por `tr()`; os três arquivos que ainda não têm `tr` (`bookcase.js`, `store.js`, `drive.js`)
   ganham `import { tr } from './i18n.js';` junto dos outros `import`. Em `js/lang/pt.js`, as entradas novas ficam ao lado das parecidas.
 
 | Onde | Texto em `tr()` | Em `pt.js` |
@@ -109,8 +109,8 @@ test('all that is said has its Portuguese', async () => {
 | `sync.js:59` | `'Can’t read {0}', name` | `'Não foi possível ler {0}'` |
 | (já está em `ui-dicts.js`) | `'Remove {0}'` | `'Remover {0}'` |
 
-- [ ] **Step 4: ver passar** e `npm test`.
-- [ ] **Step 5: commit** `Os avisos e os nomes que ainda apareciam em inglês`
+- [x] **Step 4: ver passar** e `npm test`.
+- [x] **Step 5: commit** `Os avisos e os nomes que ainda apareciam em inglês`
 
 ### Task 3: o dicionário não pergunta ao servidor
 
@@ -118,7 +118,7 @@ test('all that is said has its Portuguese', async () => {
 - Modify: `js/store.js` (`getMade`, linha 154)
 - Test: `test/store.test.mjs` (novo)
 
-- [ ] **Step 1: o teste que falha.** Criar `test/store.test.mjs`:
+- [x] **Step 1: o teste que falha.** Criar `test/store.test.mjs`:
 
 ```js
 // What is kept in the browser, and when the server is asked for it.
@@ -142,11 +142,11 @@ test('a book from another device is asked of the server; a dictionary, which is 
 });
 ```
 
-- [ ] **Step 2: ver falhar**: `node --import ./scripts/test-three.mjs --test test/store.test.mjs` → há também `api/arquivos/~dict%2Findex/pdf`.
-- [ ] **Step 3: a mudança.** Em `getMade`: `const veio = await trazerLivro(id);` passa a
+- [x] **Step 2: ver falhar**: `node --import ./scripts/test-three.mjs --test test/store.test.mjs` → há também `api/arquivos/~dict%2Findex/pdf`.
+- [x] **Step 3: a mudança.** Em `getMade`: `const veio = await trazerLivro(id);` passa a
   `const veio = id.startsWith('~dict/') ? null : await trazerLivro(id);` e o comentário acima dela ganha ` (os dicionários nunca estão lá)`.
-- [ ] **Step 4: ver passar** e `npm test`.
-- [ ] **Step 5: commit** `Um dicionário não é mais procurado no servidor`
+- [x] **Step 4: ver passar** e `npm test`.
+- [x] **Step 5: commit** `Um dicionário não é mais procurado no servidor`
 
 ### Task 4: os nomes de página são só texto
 
@@ -156,7 +156,7 @@ test('a book from another device is asked of the server; a dictionary, which is 
 
 **Interfaces:** `esc(s)` de `js/ui-common.js`, já importado nos três arquivos.
 
-- [ ] **Step 1: o teste que falha.** Acrescentar a `test/interface.test.mjs`:
+- [x] **Step 1: o teste que falha.** Acrescentar a `test/interface.test.mjs`:
 
 ```js
 // (a page that takes everything and shows nothing)
@@ -199,15 +199,15 @@ test('the names a PDF gives its pages are text, wherever they stand', async () =
 });
 ```
 
-- [ ] **Step 2: ver falhar**: `0: it is there`.
-- [ ] **Step 3: a mudança.** `esc()` em volta de cada nome:
+- [x] **Step 2: ver falhar**: `0: it is there`.
+- [x] **Step 3: a mudança.** `esc()` em volta de cada nome:
   - `ui.js` `setFinger`: `<span>${esc(page)}</span>` (o `nameIt` da linha seguinte fica: ele escreve o atributo pelo DOM);
   - `ui-panel.js:476`: `tr('Go on reading at page {0}', esc(nums.name(page)))`;
   - `ui-panel.js:482`: o nome no botão, `${spread ? esc(nums.name(page)) : ''}`, e os dois da linha `quiet`,
     `${reading ? `${esc(nums.name(page))} / ${esc(nums.name(meta.pages))}` : meta.pages}`;
   - `ui-book.js:152`: `${o.page ? esc(r.pageName(o.page)) : ''}`.
-- [ ] **Step 4: ver passar** e `npm test`.
-- [ ] **Step 5: commit** `Os nomes que um PDF dá às páginas entram na tela só como texto`
+- [x] **Step 4: ver passar** e `npm test`.
+- [x] **Step 5: commit** `Os nomes que um PDF dá às páginas entram na tela só como texto`
 
 ### Task 5: a sombra e o desgaste com a conta escrita uma vez só
 
@@ -217,16 +217,16 @@ test('the names a PDF gives its pages are text, wherever they stand', async () =
 
 **Interfaces:** Produces: `Years.warm(): Promise<void>` (os programas `contorno`, `stain` e `shape`, feitos para um alvo que não é a tela).
 
-- [ ] **Step 1: o teste que falha.** Em `test/programas.test.mjs`, `the costly functions of a graphics program are called from one place each`:
+- [x] **Step 1: o teste que falha.** Em `test/programas.test.mjs`, `the costly functions of a graphics program are called from one place each`:
   lê os textos de `PASS` e `FALTA` e conta as chamadas (sem a definição): `covers` 1, `hide` 1, `perda` 1. Hoje: 4, 2 e 3.
-- [ ] **Step 2: a sombra.** `uniform int luzes` (valor 4) limita um laço por caixa: janela, lâmpada 0, lâmpada 1, reflexo. Direção, altura, tamanho e
+- [x] **Step 2: a sombra.** `uniform int luzes` (valor 4) limita um laço por caixa: janela, lâmpada 0, lâmpada 1, reflexo. Direção, altura, tamanho e
   distância de cada uma em vetores calculados antes; `tapa[0..2]` são `ok`, `of0`, `of1`; o reflexo soma em `mir`. `hide` recebe os quatro
   valores escolhidos pelo `if` que hoje a chama duas vezes.
-- [ ] **Step 3: o desgaste.** `uniform int lados` (valor 3) limita o laço das três margens em `FALTA`. `contorno` nasce no construtor. `Reader.warm()`
+- [x] **Step 3: o desgaste.** `uniform int lados` (valor 3) limita o laço das três margens em `FALTA`. `contorno` nasce no construtor. `Reader.warm()`
   chama `Years.warm()` antes de preparar o livro, sem esperar por ele.
-- [ ] **Step 4: conferir.** Teste, `npm test`; a sombra igual à de hoje em 3 luzes × estante e livro aberto; o desgaste igual (≤ 1/255); tempo por
+- [x] **Step 4: conferir.** Teste, `npm test`; a sombra igual à de hoje em 3 luzes × estante e livro aberto; o desgaste igual (≤ 1/255); tempo por
   desenho não maior que o de hoje.
-- [ ] **Step 5: commit** `A primeira abertura trava menos: as contas caras da placa de vídeo estão escritas uma vez só`
+- [x] **Step 5: commit** `A primeira abertura trava menos: as contas caras da placa de vídeo estão escritas uma vez só`
 
 ### Task 6: a estante nova pronta antes de aparecer
 
@@ -236,19 +236,28 @@ test('the names a PDF gives its pages are text, wherever they stand', async () =
 
 **Interfaces:** Produces: `Haze.ready(what, cam, scene): Promise<void>`; `Bookcase.warmUp(): Promise<void>` (uma vez por sessão, no máximo 8 s).
 
-- [ ] **Step 1: o teste que falha.** `what is seen out of focus has its programs made for both places it is drawn to`: com um `renderer` de mentira, `Haze.ready`
+- [x] **Step 1: o teste que falha.** `what is seen out of focus has its programs made for both places it is drawn to`: com um `renderer` de mentira, `Haze.ready`
   chama `compileAsync` com o alvo `null` e com `haze.rt[0]`, e no fim o alvo é `null`.
-- [ ] **Step 2: `Haze.ready`.** Pede para a tela e para `rt[0]`, espera os dois (o three.js só espera pelos pedidos por último).
-- [ ] **Step 3: `Bookcase`.** `stepBack` espera `warmUp()` e só depois confere se ainda é para ir (cancelado, livro aberto, sem estante). `update`, ao
+- [x] **Step 2: `Haze.ready`.** Pede para a tela e para `rt[0]`, espera os dois (o three.js só espera pelos pedidos por último).
+- [x] **Step 3: `Bookcase`.** `stepBack` espera `warmUp()` e só depois confere se ainda é para ir (cancelado, livro aberto, sem estante). `update`, ao
   terminar de montar em segundo plano, chama `warmUp()`.
-- [ ] **Step 4: as coisas da barra.** `app.mesa.grupo` visível só na primeira passada, junto da parede, em `Bookcase.draw` e em `Shelf.drawParting`.
-- [ ] **Step 5: conferir** num navegador frio: maior parada da página na ida à estante abaixo de 0,3 s; segundo toque cancela; fotos antes e depois
+- [x] **Step 4: as coisas da barra.** `app.mesa.grupo` visível só na primeira passada, junto da parede, em `Bookcase.draw` e em `Shelf.drawParting`.
+- [x] **Step 5: conferir** num navegador frio: maior parada da página na ida à estante abaixo de 0,3 s; segundo toque cancela; fotos antes e depois
   em três luzes.
-- [ ] **Step 6: commit** `A estante nova abre sem travar, e a barra é desenhada uma vez só`
+- [x] **Step 6: commit** `A estante nova abre sem travar, e a barra é desenhada uma vez só`
+
+### Task 6b: os programas pedidos todos juntos
+
+Acrescentada ao medir a tarefa 7: com 60 livros, a primeira abertura ainda levava 8,5 s, com os programas feitos um de cada vez.
+
+- [x] O teste que falha: `Stage` pede o programa da sombra ao ser criado, para `fine`, e deixa o alvo em `null`.
+- [x] `Stage`: `renderer.compile(this.pass, this.cam)` no fim do construtor. `App.draw`: `renderer.compile(this.scene, cam)` antes do primeiro quadro.
+- [x] Conferir: estante em 4,7 s; seis reaberturas do mesmo navegador sem tradução repetida; a mesma imagem.
+- [x] Commit `Os programas da primeira abertura são pedidos todos juntos, e a sombra antes de tudo`
 
 ### Task 7: medir e fechar
 
-- [ ] Navegador frio, 60 livros, antes e depois: partida, primeiro livro, estante, e de novo. Uma medição por vez.
-- [ ] Telefone de 320 a 430 px: nenhum botão fora da tela, na estante e lendo, também com um EPUB.
-- [ ] Sem erros no console; `npm test`.
-- [ ] "Como ficou" no projeto, com os números medidos; commit.
+- [x] Navegador frio, 60 livros, antes e depois: partida, primeiro livro, estante, e de novo. Uma medição por vez.
+- [x] Telefone de 320 a 430 px: nenhum botão fora da tela, na estante e lendo, também com um EPUB.
+- [x] Sem erros no console; `npm test`.
+- [x] "Como ficou" no projeto, com os números medidos; commit.
