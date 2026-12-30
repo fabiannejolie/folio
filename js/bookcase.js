@@ -1197,13 +1197,14 @@ export class Bookcase {
         app.lamps.group.visible = true;
         direct();
       }
+      if (front) lampOver(front, smoothstep(0, 1, t));
     }
-    lampsBack();
-    // os botões, por cima de tudo e uma vez só (a sombra deles se somaria)
+    // os botões, por cima de tudo e uma vez só (a sombra deles se somaria), à luz da estante
     only(null);
     app.lamps.group.visible = false;
     barra.visible = show.barra;
     direct();
+    lampsBack();
     flying(true);
     all.forEach((c, i) => (c.group.visible = vis[i]));
     app.stage.mesh.visible = show.stage;

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 globalThis.document = { documentElement: {}, createElement: () => ({ getContext: () => ({}) }) }; // (enough of a page for the modules to load)
 await import('../js/table.js'); // (first, as in main.js: the modules lean on one another)
 const { Bookcase } = await import('../js/bookcase.js');
+const { flameC } = (await import('../js/roomlight.js')).roomLight;
+const THREE = await import('three');
 
 /** A bookcase that stands at once, for somebody who has used it. b.waits: end each wait for its programs; b.away: how often it set out; b.button: how it looks. */
 function bookcase() {
@@ -71,16 +73,27 @@ test('a pinch let go while the bookcase gets ready goes there, or stays if it wa
   }
 });
 
+/** One picture of the bookcase, so far on the way (t): what each pass over the canvas shows, and how brightly the lamp of the table burns in it. */
+function passes(t) {
+  const b = bookcase();
+  const seen = Object.fromEntries(['wall', 'titles', 'lamps', 'books', 'case', 'bar'].map((n) => [n, { visible: true }]));
+  const out = [];
+  const pass = () => out.push([Object.keys(seen).filter((n) => seen[n].visible).join(), +flameC.value[0].x.toFixed(2)]);
+  Object.assign(b, { t, group: {}, fliers: [], H: 100, frame: { half: 40 }, cases: [{ group: seen.case, body: new THREE.Object3D(), f: 1, units: new Map() }], layer: pass });
+  Object.assign(b.app, { haze: { size() {} }, palette: { bg: {} }, lighting: { slots: [{ id: 'oil', placed: true, color: {} }] }, stage: { mesh: seen.wall }, titles: { group: seen.titles }, lamps: { group: seen.lamps }, shelf: { group: seen.books }, mesa: { grupo: seen.bar } });
+  flameC.value[0].set(1, 1, 1);
+  b.draw({ getDrawingBufferSize: (v) => v.set(1, 1), clearDepth() {}, render: pass }, {});
+  assert.ok(Object.values(seen).every((o) => o.visible) && flameC.value[0].x === 1); // (all as it was)
+  return out;
+}
+
 test('the toolbar is drawn once, by itself and over the rest: nothing hides its buttons, and their shadows do not add up', () => {
   for (const t of [0.3, 0.97, 1]) {
-    const b = bookcase();
-    const seen = Object.fromEntries(['wall', 'titles', 'lamps', 'books', 'case', 'bar'].map((n) => [n, { visible: true }]));
-    const passes = [];
-    const pass = () => passes.push(Object.keys(seen).filter((n) => seen[n].visible).join());
-    Object.assign(b, { t, group: {}, fliers: [], cases: [{ group: seen.case, f: 1, units: new Map() }], layer: pass });
-    Object.assign(b.app, { haze: { size() {} }, palette: { bg: {} }, lighting: {}, stage: { mesh: seen.wall }, titles: { group: seen.titles }, lamps: { group: seen.lamps }, shelf: { group: seen.books }, mesa: { grupo: seen.bar } });
-    b.draw({ getDrawingBufferSize: (v) => v.set(1, 1), clearDepth() {}, render: pass }, {});
-    assert.deepEqual([passes.filter((p) => p.includes('bar')), passes.at(-1)], [['bar'], 'bar'], `${t}: ${passes.join(' | ')}`);
-    assert.ok(Object.values(seen).every((o) => o.visible));
+    const names = passes(t).map(([n]) => n);
+    assert.deepEqual([names.filter((n) => n.includes('bar')), names.at(-1)], [['bar'], 'bar'], `${t}: ${names.join(' | ')}`);
   }
+});
+
+test('… in the light of the bookcase: the lamp that has stayed on the table goes out on it little by little', () => {
+  assert.deepEqual([0, 0.5, 1].map((t) => passes(t).at(-1)[1]), [1, 0.5, 0]);
 });
