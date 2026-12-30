@@ -2841,11 +2841,11 @@ body[data-mode='reading'][data-baixo] #voz {
   #bar .ib,
   body[data-mode='shelf'] #bar .ib {
     min-width: 0;
-    width: min(56px, calc((100vw - 20px) / 9));
+    width: min(56px, calc((100vw - 20px) / 10));
     height: 58px;
   }
   body[data-mode='shelf'] #bar .ib {
-    width: 46px;
+    width: min(46px, calc((100vw - 12px) / 11));
   }
   body[data-mode='reading'] #bar-name {
     display: none;
