@@ -680,6 +680,8 @@ export const PT = {
   'Syncing…': 'Sincronizando…',
   'Syncing {0} of {1}…': 'Sincronizando {0} de {1}…',
   'Synced {0}': 'Sincronizado às {0}',
+  'Fetching the books: {0} to go': 'Baixando os livros: faltam {0}',
+  'Fetching this book from Google Drive…': 'Baixando este livro do Google Drive…',
   'Save to tablet': 'Salvar no tablet',
   Share: 'Compartilhar',
   'Reading the folder…': 'Lendo a pasta…',

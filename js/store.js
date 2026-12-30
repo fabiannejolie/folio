@@ -5,7 +5,8 @@
 //            shelf?, shelfName? (one of your shelves), order? (your own order) }
 //   files  { id, blob, src?, srcName?, map? } — the PDF; for a book made here (textbook.js) also the text or EPUB it was made
 //            from, and where each line of it went
-//   covers { id, blob }                 — JPEG of page 1, rendered once at import; under "<id>|own" a picture you chose yourself
+//   covers { id, blob }                 — JPEG of page 1, rendered once at import; under "<id>|own" a picture you chose yourself,
+//            with which one it is (v; the book's own ownV says which one it should be)
 //   marks  { key:"<id>|<page>", bookId, page, strokes[] }
 
 import { clear as clearPages, drop } from './pagestore.js';
@@ -124,7 +125,7 @@ export async function addBook(book, fileBlob, coverBlob, made = null) {
     () =>
       tx(['books', 'files', 'covers'], 'readwrite', (t) => {
         t.objectStore('books').put(book);
-        t.objectStore('files').put({ id: book.id, blob: fileBlob, ...(made || {}) });
+        if (fileBlob) t.objectStore('files').put({ id: book.id, blob: fileBlob, ...(made || {}) }); // (else it comes later: elsewhere.bring)
         if (coverBlob) t.objectStore('covers').put({ id: book.id, blob: coverBlob });
       }),
     clearPages,
@@ -151,14 +152,29 @@ export function getFile(id, here = false) {
   return (here ? tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id))) : getMade(id)).then((r) => r && r.blob);
 }
 
+/** Where a book's file is when neither this device nor the server has it (sync.js): bring(id) → { id, blob, … } or null, or throws. */
+export const elsewhere = { bring: null };
+const coming = new Map();
+
 /** … with what it was made from, if it was made here. */
 export async function getMade(id) {
   const r = await tx(['files'], 'readonly', (t) => reqP(t.objectStore('files').get(id)));
   if (r) return r;
   // (um livro de outro aparelho: o arquivo vem do servidor na primeira vez, e fica) (os dicionários nunca estão lá)
-  const veio = id.startsWith('~dict/') ? null : await trazerLivro(id);
-  if (veio) await tx(['files'], 'readwrite', (t) => void t.objectStore('files').put(veio)).catch(() => {});
-  return veio || undefined;
+  if (id.startsWith('~dict/')) return undefined;
+  if (!coming.has(id)) coming.set(id, bringMade(id).finally(() => coming.delete(id)));
+  return coming.get(id);
+}
+async function bringMade(id) {
+  const veio = (await trazerLivro(id)) || (elsewhere.bring && (await elsewhere.bring(id)));
+  if (!veio) return undefined;
+  // (deleted meanwhile, or set anew: then that stays)
+  const kept = tx(['books', 'files'], 'readwrite', async (t) => {
+    const [book, file] = await Promise.all([reqP(t.objectStore('books').get(id)), reqP(t.objectStore('files').get(id))]);
+    if (book && !file) t.objectStore('files').put(veio);
+    return file;
+  });
+  return (await kept.catch(() => null)) || veio;
 }
 
 /** Where the lines of a book stand is kept in typed arrays, which JSON writes as objects without a length: written as lists … */
@@ -222,12 +238,14 @@ export function getCover(id) {
 
 /** The picture you put on a book yourself. */
 export const getOwnCover = (id) => getCover(`${id}|own`);
-export function putOwnCover(id, blob) {
+export function putOwnCover(id, blob, v, fromAfar = false) {
   return tx(['covers'], 'readwrite', (t) => {
-    t.objectStore('covers').put({ id: `${id}|own`, blob });
+    t.objectStore('covers').put({ id: `${id}|own`, blob, v });
     commit(t);
-  });
+  }).then(() => fromAfar || anotar('propria', id, id));
 }
+/** Which picture that is; null: there is none. (Those from before this was kept go by their size.) */
+export const ownCoverV = (id) => tx(['covers'], 'readonly', (t) => reqP(t.objectStore('covers').get(`${id}|own`))).then((r) => (r?.blob ? r.v || `s${r.blob.size}` : null));
 
 /** fromAfar: outro aparelho o apagou (o servidor já sabe). */
 export async function deleteBook(id, fromAfar = false) {

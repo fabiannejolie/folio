@@ -137,7 +137,9 @@ export class Shelf {
           e = this.buildEntry(meta);
           this.all.set(meta.id, e);
         }
+        const was = e.meta;
         e.meta = meta;
+        if (was !== meta && (was.ownV !== meta.ownV || JSON.stringify(e.look) !== JSON.stringify(meta.look))) this.refreshEntry(meta); // (dressed anew on another device)
         keep.add(meta.id);
         this.syncMarkers(e);
         this.syncPaper(e, pr);

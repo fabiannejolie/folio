@@ -6,6 +6,7 @@
 //   b:<s>   a bookmark: its name, or ''; f:<s> the shape and colour of its marker
 //   n:<id>  a note on a passage (without the book's id, which differs from device to device)
 //   turned  a PDF that is read from right to left (its marks and places are kept here as if it were not)
+//   ownV    which picture of your own is on it (the picture itself is a file beside the state: sync.js)
 //   s:<id>  a shelf: [name, place among them]       (in the state of the shelves)
 //   place   [spread, side]; opened, title, author, look, shelf …: the book's own fields
 //   set     how the book is made: { files: what it is on Drive, meta: what it is added with elsewhere }
@@ -89,7 +90,8 @@ export function snapshot(meta, marks, notes = []) {
   relay(at, 1);
   const out = { place: [at.spread || 0, at.side ?? null], opened: meta.openedAt || 0, shelf: SHELF.map((k) => meta[k] || null) };
   for (const k of FIELDS) out[k] = meta[k] ?? null;
-  if (meta.turned) out.turned = true; // (only then: books from before are the same as ever)
+  if (meta.ownV) out.ownV = meta.ownV; // (these two only then …
+  if (meta.turned) out.turned = true; // … books from before are the same as ever)
   for (const s of at.bookmarks || []) {
     out[`b:${s}`] = (at.flagNames || {})[s] || '';
     if (at.flagLooks?.[s]) out[`f:${s}`] = at.flagLooks[s];
@@ -148,6 +150,7 @@ export function bookOf(st, from) {
   if (!looks.length) meta.flagLooks = undefined;
   if (!Object.keys(meta.flagNames).length) meta.flagNames = undefined;
   meta.openedAt = val('opened') || 0;
+  if (val('ownV')) meta.ownV = val('ownV');
   for (const k of FIELDS) if (st.e[k]) meta[k] = val(k) ?? undefined;
   SHELF.forEach((k, i) => (meta[k] = (val('shelf') || [])[i] ?? null));
   const marks = new Map();

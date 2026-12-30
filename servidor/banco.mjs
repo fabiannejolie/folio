@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import { DatabaseSync } from 'node:sqlite';
 
 export const TIPOS = new Set(['livro', 'marca', 'nota', 'mapa', 'ajuste']);
-const PARTES = { pdf: '.pdf', capa: '.jpg', origem: '.origem', linhas: '.linhas.json', texto: '.texto.json' };
+const PARTES = { pdf: '.pdf', capa: '.jpg', propria: '.propria.jpg', origem: '.origem', linhas: '.linhas.json', texto: '.texto.json' };
 const ID = /^[\w.:~-]{1,120}$/;
 
 export class Banco {

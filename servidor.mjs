@@ -112,7 +112,7 @@ async function api(req, res, url) {
     if (!Array.isArray(itens) || typeof aparelho !== 'string') throw falha(400, 'the items are missing');
     return json(res, banco.receber(itens, { aparelho, visto: +visto || 0 }));
   }
-  const arq = /^\/api\/arquivos\/([^/]+)\/(pdf|capa|origem|linhas)$/.exec(p);
+  const arq = /^\/api\/arquivos\/([^/]+)\/(pdf|capa|propria|origem|linhas)$/.exec(p);
   if (arq) {
     const id = decodeURIComponent(arq[1]);
     if (req.method === 'PUT') {
@@ -121,7 +121,7 @@ async function api(req, res, url) {
     }
     const c = banco.caminho(id, arq[2]);
     if (!existsSync(c)) throw falha(404, 'it is not here');
-    return mandar(req, res, c, { pdf: 'application/pdf', capa: 'image/jpeg', linhas: TIPO['.json'], origem: 'application/octet-stream' }[arq[2]]);
+    return mandar(req, res, c, { pdf: 'application/pdf', capa: 'image/jpeg', propria: 'image/jpeg', linhas: TIPO['.json'], origem: 'application/octet-stream' }[arq[2]]);
   }
   if (await ia.rota(req, res, url, { json, corpo, falha })) return;
   throw falha(404, 'it does not exist');

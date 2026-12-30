@@ -44,7 +44,7 @@ const keyOf = (meta) => hash(meta.fingerprint || meta.id);
 const jsonOf = (x) => new Blob([JSON.stringify(x)], { type: 'application/json' });
 
 /** What a book is added with on another device; what has an entry of its own, or is this device's own business, is not in it. */
-const OWN = new Set(['id', 'title', 'author', 'look', 'own', 'order', 'addedAt', 'shelf', 'shelfName', 'section', 'spread', 'side', 'near', 'back', 'bookmarks', 'flagNames', 'openedAt', 'from', 'paper', 'turns', 'handled']);
+const OWN = new Set(['id', 'title', 'author', 'look', 'own', 'order', 'addedAt', 'shelf', 'shelfName', 'section', 'spread', 'side', 'near', 'back', 'bookmarks', 'flagNames', 'openedAt', 'from', 'paper', 'turns', 'handled', 'ownV']);
 const madeOf = (meta) => {
   if (meta.turned) flip((meta = { ...meta })); // (as the PDF is; which way it is read has an entry of its own)
   return { ...Object.fromEntries(Object.entries(meta).filter(([k]) => !OWN.has(k))), fingerprint: meta.fingerprint || meta.id };
@@ -86,6 +86,7 @@ export class Sync {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden || this.timer) this.soon(0); // (back again; or put away with something still to tell)
     });
+    store.elsewhere.bring = (id) => this.bring(id);
     this.soon(0);
   }
 
@@ -151,6 +152,7 @@ export class Sync {
     } finally {
       this.running = false;
     }
+    this.fill();
     if (this.again) {
       this.again = false;
       this.soon(1000);
@@ -180,6 +182,8 @@ export class Sync {
     const files = await drive.list();
     this.ids = new Set(files.map((f) => f.id));
     this.folder = files.find((f) => f.props.folio === 'folder')?.id;
+    const own = new Map(); // key → the pictures put on it by hand. (They go by `of`, for an older Folio bins what has a `key` it doesn't know)
+    for (const f of files) if (f.props.of) own.set(f.props.of, (own.get(f.props.of) || []).concat(f));
     const on = new Map(); // key → its files there
     for (const f of files) if (f.props.key) on.set(f.props.key, (on.get(f.props.key) || []).concat(f));
     const wrong = [];
@@ -199,15 +203,37 @@ export class Sync {
     const known = await records('readonly', (s) => s.getAllKeys());
     const keys = [...new Set([...here.keys(), ...on.keys(), ...known.filter((k) => k !== SHELVES)])];
     let i = 0;
-    for (const key of keys) {
+    const next = async (key) => {
       if (++i % 5 === 0 || !here.has(key)) this.say(tr('Syncing {0} of {1}…', i, keys.length));
-      await one(key, () => this.book(key, here.get(key), on.get(key) || [], all || dirty.has(here.get(key))));
-    }
+      await one(key, () => this.book(key, here.get(key), on.get(key) || [], own.get(key) || [], all || dirty.has(here.get(key))));
+    };
+    // the books that aren't here yet, a few at a time (only their covers come now): the shelf fills as they do
+    const fresh = keys.filter((k) => !here.has(k));
+    let fault = null;
+    const lane = async () => {
+      while (fresh.length && !fault) {
+        try {
+          await next(fresh.shift());
+          if (this.touched && !app.reader.isOpen && Date.now() - (this.shown || 0) > 3000) {
+            this.shown = Infinity; // (one at a time)
+            await this.show().finally(() => (this.shown = Date.now()));
+          }
+        } catch (err) {
+          fault ||= err;
+        }
+      }
+    };
+    await Promise.all([lane(), lane(), lane(), lane()]);
+    if (fault) throw fault;
+    for (const key of keys) if (here.has(key)) await next(key);
     if (wrong.length) {
       this.all = true;
       this.say(wrong[0].message);
       this.soon(300000);
-    } else if (this.on) this.say(tr('Synced {0}', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+    } else if (this.on) this.synced();
+  }
+  synced() {
+    this.say(tr('Synced {0}', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
   }
 
   /** What Drive says of a key, joined with what this device last knew. */
@@ -287,30 +313,52 @@ export class Sync {
     if (!this.timer) this.soon(this.busy(id) ? 8000 : 60000); // (and when it is shut: main.js)
   }
 
-  async book(key, id, files, look) {
+  async book(key, id, files, own, look) {
     if (id && this.leaving.has(id)) return;
     if (id && this.gone.delete(key)) this.keepGone(); // (added again since)
     const rec = await recall(key);
     const quiet = rec?.told && files.filter((f) => f.props.folio === 'state').length === 1 && files.every((f) => f.props.folio !== 'state' || f.md5 === rec.md5);
     const whole = (st) => Object.values(st.e.set?.[1].files || { none: 0 }).every((f) => this.ids.has(f));
-    if (quiet && !look && (id ? whole(rec.state) : !alive(rec.state))) return;
+    const picture = (st) => st.e.ownV?.[1];
+    const pictured = !picture(rec?.state || empty()) || rec.own === picture(rec.state);
+    if (quiet && !look && (id ? whole(rec.state) && pictured : !alive(rec.state))) return;
     const heard = await this.hear(rec, files);
     let state = heard.st;
     let here = false;
+    let now = id; // (its id here)
     if (id) {
       state = await this.join(key, id, files, heard.st, rec?.here ? rec.state : null, whole);
       if (!state) return this.later(id);
       here = alive(state);
     } else {
       if (this.gone.has(key) && rec) state = { ...state, gone: Math.max(state.gone, clock(rec.state)) };
-      if (alive(state) && whole(state)) here = await this.fetch(state);
+      if (alive(state) && whole(state)) here = !!(now = await this.fetch(state));
     }
+    const pic = here && picture(state) ? await this.picture(key, now, picture(state), own) : null;
     const { files: refs = {} } = state.e.set?.[1] || {};
-    await this.tell({ key, here, md5: rec?.md5, told: !!rec?.told && same(state, rec.state), state }, heard, nameOf(state));
+    await this.tell({ key, here, own: pic, md5: rec?.md5, told: !!rec?.told && same(state, rec.state), state }, heard, nameOf(state));
     if (!id && this.gone.delete(key)) this.keepGone();
     // what is no longer the book, or a book no longer there (a stray may be another device's, just being sent: a day's grace)
     const keep = new Set(Object.values(refs));
     for (const f of files) if (f.props.folio !== 'state' && (!alive(state) || (!keep.has(f.id) && Date.now() - f.at > DAY))) await drive.trash(f.id);
+    for (const f of own) if (!alive(state) || (f.props.sig !== picture(state) && Date.now() - f.at > DAY)) await drive.trash(f.id);
+  }
+
+  /** The picture you put on a book, `v`: there if it is here, and here if it is there. → v, or null: not (yet) in both places. */
+  async picture(key, id, v, own) {
+    const there = own.find((f) => f.props.sig === v);
+    if ((await store.ownCoverV(id)) === v) {
+      if (!there) await drive.create(`${nameFor(this.meta(id))}.own.jpg`, { folio: 'own', of: key, sig: v }, await store.getOwnCover(id), await this.place());
+      return v;
+    }
+    if (!there) return null;
+    const blob = await drive.download(there.id);
+    if (this.meta(id) && this.meta(id).ownV !== v) return null; // (another one chosen meanwhile)
+    await store.putOwnCover(id, blob, v);
+    const meta = this.meta(id);
+    if (meta && !this.app.reader.isOpen) this.app.shelf.refreshEntry(meta);
+    this.touched = true;
+    return v;
   }
 
   /** A book that is here. → its state, or null: not now. */
@@ -401,6 +449,7 @@ export class Sync {
       for (const [page, strokes] of pages) await store.putMarks(meta.id, page, strokes);
       if (pages.size && this.open(meta.id)) await r.reloadMarks(); // (opened this very moment)
     }
+    if (news.look && !r.isOpen) app.shelf.refreshEntry(meta);
     if (Object.keys(news).length) await store.putBook(meta);
     const had = new Map(notes.map(({ livro, ...n }) => [n.id, n]));
     let noted = false;
@@ -432,21 +481,65 @@ export class Sync {
     return { files: ids, srcName: made.srcName, meta };
   }
 
-  /** A book that isn't here yet. */
+  /** A book that isn't here yet: all but its files, which come after (fill), or when it is opened. → its id here */
   async fetch(st) {
-    const { files, srcName, meta: said } = st.e.set[1];
+    const { files, meta: said } = st.e.set[1];
     let { meta: fields, marks, notes } = bookOf(st, 1);
     const meta = { ...said, id: newId() };
     assign(meta, fields);
     if (isTurned(st)) marks = turnAround(meta, marks);
     this.say(meta.title);
-    const got = {};
-    for (const [kind, id] of Object.entries(files)) got[kind] = await drive.download(id);
-    await store.addBook(meta, got.pdf, got.cover, got.src ? { src: got.src, srcName, map: readMap(await got.map.text()) } : null);
+    await store.addBook(meta, null, files.cover && (await drive.download(files.cover)));
     for (const [page, strokes] of marks) await store.putMarks(meta.id, page, strokes);
     for (const n of notes) await porNota({ ...(isTurned(st) ? { ...n, page: meta.turned + 1 - n.page } : n), livro: meta.id });
     this.touched = true;
-    return true;
+    return meta.id;
+  }
+
+  /** The files of a book whose cover alone came (store.js asks, when somebody wants them). */
+  async bring(id) {
+    const meta = this.meta(id);
+    const set = meta && (await recall(keyOf(meta)))?.state.e.set?.[1];
+    if (!set) return null;
+    if (!this.on) throw new Error(tr('Google Drive: turn it on again in Settings'));
+    if (this.open(id)) this.app.ui.toast(tr('Fetching this book from Google Drive…'), 4000);
+    const { pdf, src, map } = set.files;
+    const blob = await drive.download(pdf);
+    return { id, blob, ...(src && { src: await drive.download(src), srcName: set.srcName, map: readMap(await (await drive.download(map)).text()) }) };
+  }
+
+  /** All the files that aren't here yet, one by one, the book you read last first: so that they can be read offline too. */
+  async fill() {
+    if (this.filling || !this.on) return;
+    this.filling = true;
+    const tried = new Set();
+    let left = [];
+    const missing = async () => {
+      const have = new Set(await store.fileKeys(''));
+      return this.app.metas.filter((m) => !have.has(m.id) && !tried.has(m.id)).sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0));
+    };
+    const all = async () => {
+      while (this.on && (left = await missing()).length) {
+        const { id } = left[0];
+        tried.add(id);
+        this.say(tr('Fetching the books: {0} to go', left.length));
+        try {
+          if ((await store.getMade(id)) && !(await store.fileKeys(id)).includes(id) && this.meta(id)) throw Object.assign(new Error(tr('No room left on this device')), { full: true });
+        } catch (err) {
+          if (err.full || (err instanceof drive.DriveError && err.status !== 404)) throw err;
+          console.error('sync', id, err);
+        }
+      }
+      if (tried.size && this.on) this.synced();
+    };
+    try {
+      // (one window at a time)
+      await navigator.locks.request('folio-sync-files', { ifAvailable: true }, (lock) => lock && all());
+    } catch (err) {
+      this.failed(err);
+    } finally {
+      this.filling = false;
+    }
   }
 
   /**

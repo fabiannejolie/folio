@@ -185,3 +185,12 @@ test('the shape of a marker goes with its bookmark', () => {
   assert.deepEqual(bookOf(s, 1).meta.flagLooks, { 2: look });
   assert.equal(bookOf(put(s, book(), [], 200), 1).meta.flagLooks, undefined);
 });
+
+test('which picture of your own is on a book goes with it, also by way of an older Folio, which knows nothing of it', () => {
+  const a = put(empty(), book({ ownV: 'p1' }), [], 100, true);
+  assert.equal(bookOf(a, 1).meta.ownV, 'p1');
+  const old = put(a, book({ title: 'New' }), [], 200); // (a device that doesn't say)
+  assert.equal(bookOf(old, 1).meta.ownV, 'p1');
+  assert.equal(bookOf(merge(old, put(a, book({ ownV: 'p2' }), [], 300)), 1).meta.ownV, 'p2');
+  assert.ok(!('ownV' in snapshot(book(), new Map()))); // (a book without one is told as before)
+});

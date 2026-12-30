@@ -122,7 +122,7 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
     // (copies: slices of the chosen file would be gone with it)
     await store.addBook(meta, new Blob([await pdf.arrayBuffer()], { type: 'application/pdf' }), cover && new Blob([await cover.arrayBuffer()], { type: 'image/jpeg' }), await madeOf(made, parts));
     const own = parts.get(`covers/${was.id}.own.jpg`);
-    if (own) await store.putOwnCover(meta.id, new Blob([await own.arrayBuffer()], { type: 'image/jpeg' }));
+    if (own) await store.putOwnCover(meta.id, new Blob([await own.arrayBuffer()], { type: 'image/jpeg' }), was.ownV);
     for (const [page, strokes] of marks) await store.putMarks(meta.id, page, strokes);
     for (const n of (lib.notes || {})[was.id] || []) await porNota({ ...n, livro: meta.id });
     if (meta.fingerprint) here.set(meta.fingerprint, meta);

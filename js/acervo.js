@@ -86,6 +86,11 @@ async function levarArquivos(id) {
   const capa = await store.getCover(id);
   if (capa) await pedir(`arquivos/${encodeURIComponent(id)}/capa`, { method: 'PUT', body: capa });
 }
+/** A capa que a pessoa escolheu: vai sozinha, sem o livro. */
+async function levarPropria(id) {
+  const capa = await store.getOwnCover(id);
+  if (capa) await pedir(`arquivos/${encodeURIComponent(id)}/propria`, { method: 'PUT', body: capa });
+}
 
 /** O conteúdo de um registro, como está agora; undefined: não existe mais. */
 async function conteudo(it, livros) {
@@ -108,9 +113,9 @@ async function mandarJa() {
     const livros = new Map((await store.listBooks()).map((b) => [b.id, b]));
     // primeiro os arquivos: um livro só aparece noutro aparelho quando já dá para abrir
     const sem = new Set();
-    for (const it of fila.filter((x) => x.tipo === 'arquivo')) {
+    for (const it of fila.filter((x) => x.tipo === 'arquivo' || x.tipo === 'propria')) {
       try {
-        if (livros.has(it.chave)) await levarArquivos(it.chave);
+        if (livros.has(it.chave)) await (it.tipo === 'propria' ? levarPropria : levarArquivos)(it.chave);
         await tirar(it);
       } catch (e) {
         console.warn(tr('library: file'), it.chave, e);
@@ -120,7 +125,7 @@ async function mandarJa() {
     }
     const itens = [];
     for (const it of fila) {
-      if (it.tipo === 'arquivo' || sem.has(it.chave) || sem.has(it.livro)) continue;
+      if (it.tipo === 'arquivo' || it.tipo === 'propria' || sem.has(it.chave) || sem.has(it.livro)) continue;
       const dados = it.apagado ? null : await conteudo(it, livros);
       itens.push({ it, tipo: it.tipo, chave: it.chave, livro: it.livro, em: it.em, apagado: it.apagado || dados === undefined, dados });
     }
@@ -214,6 +219,11 @@ async function por(it) {
     if (it.apagado) return store.deleteBook(it.chave, true);
     let capa = null;
     if (!(await store.getCover(it.chave))) capa = await trazer(it.chave, 'capa');
+    const { ownV } = it.dados;
+    if (ownV && (await store.ownCoverV(it.chave)) !== ownV) {
+      const propria = await trazer(it.chave, 'propria');
+      if (propria) await store.putOwnCover(it.chave, propria, ownV, true);
+    }
     return store.takeBook(it.dados, capa);
   }
   if (it.tipo === 'marca') return store.takeMarkRow(it.chave, it.apagado ? null : it.dados);

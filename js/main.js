@@ -23,11 +23,11 @@ import { Voz } from './voz.js';
 import { Vestir } from './ui-ia.js';
 import { Loupe } from './loupe.js';
 import * as store from './store.js';
-import { acervo, buscar, mapaDe, mudarMapa, notasDe, porNota } from './acervo.js';
+import { acervo, anotar, buscar, mapaDe, mudarMapa, notasDe, porNota } from './acervo.js';
 import { makeBackup, openBackup, restoreBackup } from './backup.js';
 import { Sync } from './sync.js';
 import { telaGerada } from './capas.js';
-import { importFiles, exportAnnotated, folderFiles, filesFromDrop } from './library.js';
+import { importFiles, exportAnnotated, folderFiles, filesFromDrop, newId } from './library.js';
 import { bare, destine, partsOf, rename, tidy, within } from './places.js';
 import { fromFor, fromOf, pageOf, pagesAt, pagesFor, realPage, relay, spreadOf } from './leaves.js';
 import { NUMS } from './text.js';
@@ -337,6 +337,13 @@ class App {
       if (['#e58a6a', '#9fd0c0'].includes(m.look.accent)) m.look.accent = '#d9ab5f';
     }
     if (retype.length) store.putBooks(retype).catch((e) => console.warn('retype', e));
+    // (a picture of your own from before other devices were told of it)
+    for (const m of this.metas.filter((x) => x.look?.coverMode === 'own' && !x.ownV)) {
+      const v = await store.ownCoverV(m.id).catch(() => null);
+      if (!v) continue;
+      m.ownV = v;
+      store.putBook(m).then(() => anotar('propria', m.id, m.id)).catch((e) => console.warn('ownV', e));
+    }
     this.marks = await store.countMarks().catch(() => new Map());
     const laid = [];
     for (const m of this.metas) if (await this.lay(m)) laid.push(m);
@@ -1219,7 +1226,9 @@ class App {
     // (as it will be seen: cut to the board)
     const e = this.shelf.all.get(meta.id);
     const { cloth, ink, accent } = chooseLook(meta.id, meta.title, { ...analyseCover(coverPicture(c, e ? e.d.Wc / e.d.Hc : meta.aspect)), designed: true });
-    await store.putOwnCover(meta.id, await canvasToBlob(c, 'image/jpeg', 0.9));
+    const jpg = await canvasToBlob(c, 'image/jpeg', 0.9);
+    meta.ownV = newId();
+    await store.putOwnCover(meta.id, jpg, meta.ownV);
     c.width = c.height = 1;
     this.setLook(meta, { coverMode: 'own', cloth, ink, accent });
   }
