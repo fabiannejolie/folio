@@ -186,11 +186,17 @@ class App {
     this.shelf.onRowChange = (row) => this.onRowChange(row);
     this.resize();
     this.bindInput();
-    await Promise.race([buscar(), new Promise((ok) => setTimeout(ok, 2500))]); // (o que veio de outro aparelho)
     await this.loadLibrary();
+    if (!this.metas.length) {
+      // (um aparelho novo: antes de mostrar a estante vazia, o que já há noutro)
+      await Promise.race([buscar(), new Promise((ok) => setTimeout(ok, 2500))]);
+      this.shelves = loadShelves();
+      await this.loadLibrary();
+    }
     if (isApp()) receive(this);
     this.sync = new Sync(this);
     acervo.aoMudar = () => this.fromAfar();
+    buscar(); // (o que veio de outro aparelho entra depois, sem segurar a estante)
     setInterval(() => {
       if (document.hidden || this.reader.isOpen) return;
       if (this.libraryDirty && !this.ui.panelMode && !this.importing) {
@@ -2294,22 +2300,22 @@ app.init().catch((err) => {
 // while editing the app so a cached copy never shadows your changes.
 if ('serviceWorker' in navigator && window.isSecureContext && !window.Capacitor?.isNativePlatform()) {
   if (!new URLSearchParams(location.search).has('dev')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-    // Mudou a versão que o servidor tem: a página recarrega na estante; com um livro ou um painel aberto, avisa e espera que se feche.
-    const versao = () => fetch('sw.js', { cache: 'no-store' }).then(async (r) => (r.ok ? (/const VERSION = '(.*?)'/.exec(await r.text()) || [])[1] : null)).catch(() => null);
-    const minha = versao();
+    const sw = navigator.serviceWorker;
+    // O código vem da cópia guardada (sw.js). Uma versão nova é baixada inteira por trás e então assume: a página recarrega na
+    // estante; com um livro ou um painel aberto, avisa e espera que se feche.
+    let tinha = !!sw.controller; // (na primeira visita quem assume é a mesma versão que já está na tela)
     let espera = 0;
-    const ver = async () => {
-      if (document.hidden || espera) return;
-      const [era, agora] = [await minha, await versao()];
-      if (!era || !agora || era === agora || espera) return;
+    sw.addEventListener('controllerchange', () => {
+      if (!tinha) return void (tinha = true);
+      if (espera) return;
       const parada = () => !app.reader.isOpen && !app.ui.panelMode && !app.importing;
       if (!parada()) app.ui.toast(tr('There is a new version of Folio: it comes in when you go back to the shelf'), 5000);
       espera = setInterval(() => parada() && location.reload(), 700);
-    };
+    });
+    const reg = sw.register('sw.js').catch(() => null);
+    const ver = async () => !document.hidden && (await reg)?.update().catch(() => {});
     setInterval(ver, 60000);
     document.addEventListener('visibilitychange', ver);
-    app.verVersao = ver;
   } else
     // ?dev: let go of a worker registered on an earlier visit, so its cache can't serve old files
     navigator.serviceWorker
