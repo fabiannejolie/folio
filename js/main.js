@@ -2264,6 +2264,7 @@ class App {
     this.lamps.update();
     this.reader.beforeRender(this.renderer, cam);
     if (this.livroDic) this.livroDic.beforeRender(this.renderer, cam);
+    this.asked ||= !!this.renderer.compile(this.scene, cam); // (no primeiro quadro, os programas todos pedidos juntos: o navegador os traduz ao mesmo tempo, e não um por um)
     this.stage.render(this.renderer, cam);
     // The page's background is drawn here too, so that every pixel leaves this canvas finished. (A clear canvas over the
     // page would have to ask the browser to add light to it, and not every browser does: some cut it off.)

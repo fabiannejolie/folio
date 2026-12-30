@@ -411,6 +411,10 @@ void main() {
     this.mesh.renderOrder = -10;
     this.cam = new THREE.Camera();
     this.stale = true;
+    // (pedido já: é o programa mais demorado, e o navegador o traduz enquanto a página se arruma)
+    app.renderer.setRenderTarget(this.fine);
+    app.renderer.compile(this.pass, this.cam);
+    app.renderer.setRenderTarget(null);
   }
 
   /** How much of it is there: 1 on the shelf … 0 for a book lying open on the table. */

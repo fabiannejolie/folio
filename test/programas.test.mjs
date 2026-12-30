@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Haze } from '../js/haze.js';
+import '../js/table.js'; // (before the stage, as in main.js: what they are made of goes round in a circle)
+import { Stage } from '../js/stage.js';
 import { Years } from '../js/years.js';
 
 /** From how many places a program calls one of its functions. */
@@ -16,11 +18,18 @@ function calls(file, program, name) {
 const notes = () => {
   const asked = [];
   let to = null;
-  return { asked, getRenderTarget: () => to, setRenderTarget: (t) => (to = t), getDrawingBufferSize: (size) => size.set(8, 8), compileAsync: async (what) => void asked.push([what.material, to]) };
+  return { asked, getRenderTarget: () => to, setRenderTarget: (t) => (to = t), getDrawingBufferSize: (size) => size.set(8, 8), compile: (what) => void asked.push([what.material, to]), compileAsync: async (what) => void asked.push([what.material, to]) };
 };
 
 test('the costly functions of a graphics program are called from one place each', () => {
   assert.deepEqual([calls('stage.js', 'PASS', 'covers'), calls('stage.js', 'PASS', 'hide'), calls('years.js', 'FALTA', 'perda')], [1, 1, 1]);
+});
+
+test('the shadow on the table, the slowest of them, is asked for as soon as there is a table, for where it is drawn', () => {
+  const renderer = notes();
+  const stage = new Stage({ renderer });
+  assert.deepEqual(renderer.asked, [[stage.pass.material, stage.fine]]);
+  assert.equal(renderer.getRenderTarget(), null);
 });
 
 test('the wear of the pages has its programs made for where it is drawn, which is not the screen', async () => {
