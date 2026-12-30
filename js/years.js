@@ -678,16 +678,18 @@ export class Years {
     this.faltas = []; // o que falta das folhas de um livro: { key, map, v }
   }
 
-  /** Os programas daqui, compilados enquanto ninguém espera por eles: todo livro novo chega com algum desgaste. */
-  warm() {
+  /** Os programas daqui, cada um pedido quando for a sua vez (Reader.warm): todo livro novo chega com algum desgaste. */
+  asks() {
     const { renderer, quad, cam } = this.paper;
-    const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.clouds); // (um programa é feito para onde desenha)
-    try {
-      return Promise.all([this.contorno, this.stain, this.shape].map((m) => renderer.compileAsync(new THREE.Mesh(quad.geometry, m), cam))).catch(() => {});
-    } finally {
-      renderer.setRenderTarget(was);
-    }
+    return [this.contorno, this.stain, this.shape].map((m) => () => {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(this.clouds); // (um programa é feito para onde desenha)
+      try {
+        return renderer.compileAsync(new THREE.Mesh(quad.geometry, m), cam);
+      } finally {
+        renderer.setRenderTarget(was);
+      }
+    });
   }
 
   /** The clouds everything here is made from. */

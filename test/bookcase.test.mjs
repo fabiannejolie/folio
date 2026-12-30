@@ -19,7 +19,7 @@ function bookcase() {
     takeOff: () => b.away++,
     warmUp: () => new Promise((ok) => b.waits.push(ok)),
   });
-  b.app = { reader: {}, lexicon: {}, metas: [{}], shelf: {}, clearPeek() {}, sayPlace() {}, invalidate() {}, ui: { closePopovers() {}, setCase: (on) => (b.button = on) } };
+  b.app = { reader: { cold: [] }, lexicon: {}, metas: [{}], shelf: {}, clearPeek() {}, sayPlace() {}, invalidate() {}, ui: { closePopovers() {}, setCase: (on) => (b.button = on) } };
   return b;
 }
 const done = async (wait) => (wait(), await new Promise((r) => setTimeout(r)));
@@ -59,6 +59,18 @@ test('the bookcase somebody is waiting for is not taken down and built anew mean
   b.fresh = false; // (a book has come from elsewhere)
   b.update(2);
   assert.deepEqual([b.lowered, b.cases.length], [[], 1]);
+});
+
+test('a bookcase nobody has asked for yet is built after the open book has asked for its programs, not in between', () => {
+  const b = bookcase();
+  b.fresh = false;
+  b.build = () => (b.built = true);
+  b.app.reader.cold = ['a page'];
+  b.update(2);
+  assert.equal(b.built, undefined);
+  b.app.reader.cold = [];
+  b.update(2);
+  assert.equal(b.built, true);
 });
 
 test('a pinch let go while the bookcase gets ready goes there, or stays if it was hardly one', async () => {

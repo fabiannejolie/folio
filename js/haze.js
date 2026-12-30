@@ -33,6 +33,16 @@ void main() {
   gl_FragColor = s * much;
 }`.replace('void main() {', 'vec2 stepIn(vec2 c) {\n  return vec2(greaterThan(c, area.xy)) * vec2(lessThan(c, area.zw));\n}\nvoid main() {');
 
+/**
+ * Um quadro à parte para desenhar o que também vai à tela. Os materiais da casa já convertem as próprias cores (folioOut); dito isso ao three.js,
+ * servem aqui os programas da tela. Senão ele mandaria traduzir cada um outra vez, igual, só porque o quadro é outro.
+ */
+export function quadro(w, h, options) {
+  const t = new THREE.WebGLRenderTarget(w, h, { ...options, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8' });
+  t.isXRRenderTarget = true;
+  return t;
+}
+
 export class Haze {
   constructor(renderer) {
     this.renderer = renderer;
@@ -53,6 +63,11 @@ export class Haze {
     this.flat.add(this.quad);
     this.eye = new THREE.Camera();
     this.rt = null;
+    // (os dois que desfocam são pequenos: pedidos já, ninguém os espera na primeira troca de prateleira)
+    for (const m of [this.over, this.blur]) {
+      this.quad.material = m;
+      renderer.compile(this.flat, this.eye);
+    }
   }
 
   /** Room for the pictures, as large as the canvas is now asks for. */
@@ -62,30 +77,15 @@ export class Haze {
     if (this.rt && this.rt[0].width === w && this.rt[0].height === h) return;
     this.drop();
     const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
-    this.rt = [new THREE.WebGLRenderTarget(w, h, { ...o, samples: 4 }), new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false })];
+    this.rt = [quadro(w, h, { ...o, samples: 4 }), quadro(w, h, { ...o, depthBuffer: false })];
   }
-  /**
-   * Os programas do que há em `what` prontos antes de servirem, para a tela e para os quadros daqui (cada um é feito para onde desenha), e os
-   * dois que desfocam. Ninguém espera por eles mais de 8 s: há placas que nunca avisam.
-   */
+  /** Os programas do que há em `what` prontos antes de servirem. Ninguém espera por eles mais de 8 s: há placas que nunca avisam. */
   async ready(what, cam, scene) {
-    this.size();
     const { renderer } = this;
-    const made = new Set();
-    const ask = (...it) => renderer.compile(...it).forEach((m) => made.add(renderer.properties.get(m).currentProgram));
-    try {
-      for (const [to, mine] of [[null, this.over], [this.rt[0], this.blur]]) {
-        renderer.setRenderTarget(to);
-        this.quad.material = mine;
-        ask(what, cam, scene);
-        ask(this.flat, this.eye);
-      }
-    } finally {
-      renderer.setRenderTarget(null);
-    }
+    const made = [...renderer.compile(what, cam, scene)].map((m) => renderer.properties.get(m).currentProgram);
     // (o compileAsync do three.js nunca acaba se um material for embora no meio da espera)
     const until = performance.now() + 8000;
-    while (performance.now() < until && [...made].some((p) => p.program && !p.isReady())) await new Promise((r) => setTimeout(r, 10));
+    while (performance.now() < until && made.some((p) => p.program && !p.isReady())) await new Promise((r) => setTimeout(r, 10));
   }
   drop() {
     this.rt?.forEach((t) => t.dispose());

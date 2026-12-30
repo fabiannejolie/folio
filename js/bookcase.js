@@ -727,8 +727,8 @@ export class Bookcase {
     const { app } = this;
     if (!this.on) {
       if (app.reader.isOpen && app.reader.phase === 'reading' && this.frame) this.clear();
-      // (somebody who has used it finds it ready)
-      if (this.fresh || this.coming || !this.used || app.reader.isOpen || app.lexicon.on || !app.metas.length || app.shelf.dragging) this.idle = 0;
+      // (somebody who has used it finds it ready; os programas do livro aberto vão antes)
+      if (this.fresh || this.coming || !this.used || app.reader.isOpen || app.reader.cold.length || app.lexicon.on || !app.metas.length || app.shelf.dragging) this.idle = 0;
       else if ((this.idle += dt) > 1.2) {
         if (this.cases.length && !this.building) {
           this.cases.forEach((c) => this.lower(c));

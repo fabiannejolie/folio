@@ -4,6 +4,7 @@
 // glass here (room.js), and it throws a soft shadow on the page.
 
 import * as THREE from 'three';
+import { quadro } from './haze.js';
 import { COMMON } from './bookmats.js';
 import { roomUniforms, ROOM_GLSL } from './room.js';
 import { roomLight } from './roomlight.js';
@@ -98,7 +99,7 @@ export class Loupe {
     this.enabled = false;
     this.at = new THREE.Vector2(); // where it is (CSS px)
     this.target = new THREE.Vector2();
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.UnsignedByteType });
+    this.rt = quadro(4, 4, { samples: 4 });
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,

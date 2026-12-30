@@ -77,6 +77,7 @@ export class Reader {
     this.lightFrame = new THREE.Object3D(); // the book lying still, as the lamps' light is worked out for it
     this.lightFrame.matrixAutoUpdate = false;
     this.active = false;
+    this.cold = []; // os programas do livro aberto que ainda não foram pedidos (warm)
     this.phase = null;
     this.tool = null;
     this.texting = new Texting(this);
@@ -126,23 +127,40 @@ export class Reader {
     });
   }
 
-  /** … and its shaders compiled, while nothing else is going on: the first book then opens without a hitch. */
+  /**
+   * … and its shaders compiled, while nothing else is going on: the first book then opens without a hitch. Dois de cada vez, os mais demorados
+   * primeiro: o navegador só traduz três ao mesmo tempo, por ordem de chegada, e com a fila toda nossa ele próprio não consegue desenhar a página.
+   */
   async warm() {
     if (this.model) return;
     this.prepare();
     const { app } = this;
-    app.shared.paper.years.warm();
-    const g = new THREE.Group();
     const leaf = this.pool[0];
     fitPages(app.shared.paper);
-    for (const m of [...leaf.restMat, ...leaf.airMat, ...Object.values(this.model.mats)]) g.add(new THREE.Mesh(leaf.geometry, m));
-    await app.renderer.compileAsync(g, app.camera, app.scene).catch(() => {});
+    const mats = [...leaf.restMat, ...leaf.airMat, ...Object.values(this.model.mats)];
+    this.cold = [...app.shared.paper.years.asks(), ...mats.map((m) => () => app.renderer.compileAsync(new THREE.Mesh(leaf.geometry, m), app.camera, app.scene))];
+    const lane = async () => {
+      while (this.cold.length) await this.askNext();
+    };
+    await (this.warming = Promise.all([lane(), lane()]));
     if (!this.active) await this.closeup.compile();
+  }
+  async askNext() {
+    try {
+      await this.cold.shift()();
+    } catch {
+      // (não pôde ser feito agora: será, quando for desenhado)
+    }
+  }
+  /** Alguém espera por eles: os que faltam, todos já. */
+  hurry() {
+    while (this.cold.length) this.askNext();
   }
 
   /** The same for a book on paper r, which may want more of the shader than the one before. */
   async warmPaper(r) {
     if (!this.model) return;
+    await this.warming;
     const { app } = this;
     const g = new THREE.Group();
     for (const m of pagesOn(app.shared.paper, r)) g.add(new THREE.Mesh(this.ends[0].geometry, m));
@@ -195,6 +213,7 @@ export class Reader {
     const { cover, back, spine, cloth } = entry.mats;
     app.shelf.ensureCover(entry);
     this.prepare();
+    this.hurry();
     const book = this.model;
     book.use(d, { cover: this.meta.rtl ? back : cover, back: this.meta.rtl ? cover : back, spine, cloth, hurt: entry.model.hurt });
     book.group.position.copy(d.center).multiplyScalar(-1);
