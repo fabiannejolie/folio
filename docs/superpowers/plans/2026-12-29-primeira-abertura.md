@@ -255,6 +255,22 @@ Acrescentada ao medir a tarefa 7: com 60 livros, a primeira abertura ainda levav
 - [x] Conferir: estante em 4,7 s; seis reaberturas do mesmo navegador sem tradução repetida; a mesma imagem.
 - [x] Commit `Os programas da primeira abertura são pedidos todos juntos, e a sombra antes de tudo`
 
+### Task 6c: nada para depois que a estante aparece
+
+Acrescentada depois da revisão final. A primeira troca de prateleira parava 3,0 s, e não os 0,2 s medidos antes (o navegador do teste ainda guardava
+os programas); e, com os programas do livro pedidos todos de uma vez, a tela parava 1,5 a 2,6 s logo depois de a estante aparecer, e 0,6 a 0,7 s num dia comum.
+
+**Files:** `js/haze.js`, `js/loupe.js`, `js/reader.js`, `js/years.js`, `js/bookcase.js`, `test/programas.test.mjs`, `test/bookcase.test.mjs`
+
+- [x] Os testes que falham: com o three.js de verdade sobre uma placa de mentira, o desfoque e a lupa não pedem nenhum programa que a tela já tenha; os
+  programas do livro são pedidos dois de cada vez, e todos os que faltam quando alguém abre um livro; a estante espera a vez deles para se armar sozinha.
+- [x] `quadro(w, h, options)` em `js/haze.js`: um `WebGLRenderTarget` com as cores da tela (`isXRRenderTarget`, `SRGBColorSpace`, `RGBA8`), usado por `Haze` e `Loupe`.
+  `Haze` pede os dois programas do desfoque ao nascer; `Haze.ready` só espera pelos da tela.
+- [x] `Years.asks()` no lugar de `Years.warm()`: três pedidos, cada um feito na sua vez. `Reader.warm()` faz os pedidos em duas filas; `Reader.hurry()`, em `open`, faz os que faltam.
+- [x] `Bookcase.update` só arma a estante sozinha quando `reader.cold` está vazio.
+- [x] Conferir: nada para mais de 0,3 s depois da estante, na primeira visita e num dia comum; reabrir continua em 2,0 s; as mesmas imagens.
+- [x] Commit `Depois que a estante aparece, nada mais trava: …`
+
 ### Task 7: medir e fechar
 
 - [x] Navegador frio, 60 livros, antes e depois: partida, primeiro livro, estante, e de novo. Uma medição por vez.

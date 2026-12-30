@@ -35,14 +35,20 @@ navegador ou o driver muda, e quando o texto do programa muda, como na junção 
   a mais demorada, assim que a mesa existe, e os outros todos juntos no primeiro quadro; o navegador os traduz ao mesmo tempo.
 - **Desgaste das folhas** (`js/years.js`): a conta cara está três vezes dentro de um laço de 22. O mesmo remédio; e os três programas
   do desgaste são preparados com os do livro, em segundo plano, antes do primeiro toque.
-- **Estante nova** (`js/bookcase.js`): os programas são preparados só para a tela, mas no caminho ela é desenhada também em quadros
-  desfocados (`js/haze.js`), que precisam dos seus. Preparam-se os dois; quem toca antes espera sem a página parar; e quem já a usou
-  a encontra pronta.
+- **Estante nova** (`js/bookcase.js`): os programas dela são pedidos antes de sair da mesa; quem toca antes espera sem a página parar;
+  e quem já a usou a encontra pronta.
+- **Quadros à parte** (`js/haze.js`, `js/loupe.js`): o que aparece desfocado (as estantes vizinhas, os livros na troca de prateleira) e o que se vê
+  na lupa são desenhados num quadro fora da tela, e o three.js mandava traduzir para ele uma cópia de cada programa, igual à da tela.
+  Declarado com as cores da tela, o quadro usa os mesmos programas.
+- **Dois de cada vez** (`js/reader.js`): o navegador tem três tradutores e uma fila só, por ordem de chegada, e ele mesmo depende dela para
+  desenhar a página. Com os doze programas do livro pedidos de uma vez, a tela parava logo depois de a estante aparecer, e não só na
+  primeira visita. Passam a ser pedidos dois de cada vez, os mais demorados primeiro; quem abre um livro antes do fim pede o resto de uma vez.
 - **Coisas da barra:** na estante e na troca de prateleira, são desenhadas de novo em cada passada, com a sombra somada.
   Passam a ser desenhadas uma vez: na troca, com a parede, como o título; na estante, por último e por cima dela, que numa janela
   estreita passa por trás dos botões.
 
-A imagem é a mesma de hoje. A única diferença esperada é a sombra das coisas da barra, que fica como na mesa.
+A imagem é a mesma de hoje, com duas diferenças esperadas: a sombra das coisas da barra, que fica como na mesa, e a lâmpada das estantes
+vizinhas, que fora de foco era mais escura e passa a ter a cor da lâmpada da estante do meio.
 
 ### Caminhos
 
@@ -52,12 +58,13 @@ A imagem é a mesma de hoje. A única diferença esperada é a sombra das coisas
 | Pedir os programas todos juntos, a sombra antes de tudo | Mais cinco linhas; a estante aparece em 5 s | **Escolhido**, somado ao primeiro |
 | Dividir também o programa em dois | Somado aos dois de cima, tiraria uns 0,2 s, e é mais código para juntar com o original | Descartado |
 | Desenhar a mesa simples primeiro e a sombra depois | Abre logo; a sombra aparece com um salto, e é mais código para juntar com o original | Descartado |
+| Pedir os programas do livro já no primeiro quadro | Ajuda quem abre um livro nos primeiros 3 s; a estante aparece 2,5 s mais tarde (os doze) ou 0,3 s mais tarde em toda visita (só dois) | Descartado |
+| Pedir os do livro todos de uma vez, depois da estante | Um livro aberto 1,7 s depois da estante viria em 2,8 s, e não em 4,4 s; mas a tela para logo depois de a estante aparecer, em toda visita | Descartado |
 
 ## O que fica de fora
 
 - Abrir mais rápido da segunda vez, livros grandes em partes e a sincronização de capas: são os passos seguintes.
 - Uma política de segurança (CSP) no site: ajuda contra o mesmo tipo de falha, mas pede um teste próprio.
-- A primeira troca de prateleira na mesa: medida, para 0,2 s.
 - "Import failed" do app Android.
 
 ## Como ficou
@@ -68,14 +75,21 @@ o computador em outro momento.)
 
 | Primeira vez | Antes | Depois | Maior parada antes | Maior parada depois |
 |---|---|---|---|---|
-| Abrir o site, até a estante aparecer | 12,7 s | 4,6 e 5,0 s | 10,4 s | 2,2 s |
-| Abrir um livro | 8,4 s | 2,9 s | 5,8 s | 0,2 s |
-| Ir à estante nova | 5,2 s | 3,3 e 3,5 s | 2,7 s | 0,2 s |
-| Ir à estante com três prateleiras e pastas | 5,4 s | 4,2 e 4,4 s | 2,7 s, no meio do movimento | 0,4 s, antes dele |
+| Abrir o site, até a estante aparecer | 12,7 s | 4,7 e 4,8 s | 10,4 s | 2,2 e 2,3 s |
+| Trocar de prateleira | 4,1 s | 1,3 e 1,4 s | 3,0 s | 0,2 s |
+| Abrir um livro | 8,4 s | 2,9 e 3,0 s | 5,8 s | 0,3 s |
+| Abrir um livro 2,7 s depois de a estante aparecer | 7,2 s | 3,3 e 3,4 s | 5,7 s | 1,8 e 1,9 s |
+| Pegar a lupa | 3,5 s | 0,3 s | 3,5 s | 0,2 e 0,3 s |
+| Ir à estante nova | 5,2 s | 2,6 e 2,8 s | 2,7 s | 0,2 s |
+| Ir à estante com três prateleiras e pastas | 4,2 s | 2,5 e 2,6 s | 1,8 s | 0,2 s |
 | Ir de novo à estante, logo depois de ler | 1,4 s | 1,4 s | 0,2 s | nenhuma acima de 0,06 s |
 
-- **Imagem:** sombra da mesa sem nenhuma diferença em seis cenas; desgaste das folhas com 1/255 num valor em milhões. Na estante nova só
-  muda a sombra das coisas da barra, como previsto.
+Sem tocar em nada, depois de a estante aparecer, a tela para no máximo 0,2 s: na primeira visita (antes, até 0,6 s) e num dia comum (antes, duas
+paradas, de 0,2 e 0,3 s). Acender a vela e cada luz, mudar a parede e a mesa e virar a página param no máximo 0,16 s, como antes.
+
+- **Imagem:** sombra da mesa sem nenhuma diferença em seis cenas; desgaste das folhas com 1/255 num valor em milhões; troca de prateleira a meio
+  igual, ponto por ponto; lupa com 2/255 em 135 pontos de 1,3 milhão. Na estante nova mudam a sombra das coisas da barra e a lâmpada das
+  vizinhas (até 18/255), como previsto.
 - **Barra no telefone:** antes, entre 320 e 430 px, de um a cinco botões fora da tela na estante, e um lendo um EPUB; agora nenhum. Em 320 px
   eles se encostam.
 - **Estante nova:** ler um livro manda embora os programas dela, e por isso eles são pedidos a cada ida (1 ms quando já existem). A espera olha
@@ -83,5 +97,6 @@ o computador em outro momento.)
   desiste, toca de novo, abre um livro ou solta os dedos durante a espera é atendido.
 - **Abrir de novo**, no mesmo navegador, também melhorou: 2,0 s em seis vezes, contra 2,4 s em quatro vezes antes.
 - **O que sobra:** abrir o site pela primeira vez ainda para 2,2 s. É a sombra traduzida outra vez no primeiro desenho, porque ela escreve em duas
-  imagens; os outros programas ficam prontos quase no mesmo instante, e por isso dividi-la adiantaria pouco.
+  imagens; os outros programas ficam prontos quase no mesmo instante, e por isso dividi-la adiantaria pouco. E quem abre um livro nos primeiros
+  5 s da primeira visita ainda espera pelos programas que faltam: a página para 1,8 s aos 2,7 s e 3,8 s logo no primeiro instante (antes, 5,7 e 6,1 s).
 - Publicar muda o texto dos programas: cada navegador passa por essa primeira vez mais uma vez.
