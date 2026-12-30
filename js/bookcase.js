@@ -355,7 +355,7 @@ export class Bookcase {
       this.held = held;
       return void this.said();
     }
-    this.coming = true;
+    const trip = (this.coming = {}); // (quem desiste e toca de novo começa outra)
     app.ui.setCase(true);
     try {
       localStorage.setItem(USED, '1');
@@ -385,7 +385,7 @@ export class Bookcase {
     app.clearPeek();
     const t0 = performance.now();
     // yours has to stand there; its neighbours may come later
-    while (this.coming && performance.now() - t0 < 12000) {
+    while (this.coming === trip && performance.now() - t0 < 12000) {
       const more = this.build(24);
       const c = this.cases[Math.round(this.p)];
       if (c?.group && this.furnishBoards(c, 0).done) break;
@@ -393,9 +393,10 @@ export class Bookcase {
       await new Promise((r) => setTimeout(r));
     }
     // (asked to stay, or a book was opened meanwhile)
-    const off = () => !this.coming || !this.cases[Math.round(this.p)]?.group || app.reader.isOpen;
+    const off = () => this.coming !== trip || !this.cases[Math.round(this.p)]?.group || app.reader.isOpen || !this.furnish();
     if (!off()) await this.warmUp();
     const stay = off();
+    if (this.coming && this.coming !== trip) return; // (outra já está a caminho)
     this.coming = false;
     if (stay) return void this.said();
     this.takeOff();
@@ -410,10 +411,10 @@ export class Bookcase {
     app.invalidate();
   }
 
-  /** Os programas da placa de vídeo, feitos sem parar a página (ninguém espera por eles mais do que isto). */
+  /** Os programas da placa de vídeo, feitos sem parar a página. */
   warmUp() {
     const { haze, camera, scene } = this.app;
-    return Promise.race([haze.ready(this.group, camera, scene).catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+    return haze.ready(this.group, camera, scene).catch(() => {});
   }
 
   /** Its books to the table: this one in front (or the one that was). */
@@ -445,8 +446,10 @@ export class Bookcase {
     if (this.on) this.finish(0);
   }
   toggle() {
-    if (this.coming) this.coming = false;
-    else if (this.open) this.toTable();
+    if (this.coming) {
+      this.coming = false;
+      this.said();
+    } else if (this.open) this.toTable();
     else this.stepBack();
   }
 
@@ -725,7 +728,7 @@ export class Bookcase {
     if (!this.on) {
       if (app.reader.isOpen && app.reader.phase === 'reading' && this.frame) this.clear();
       // (somebody who has used it finds it ready)
-      if (this.fresh || !this.used || app.reader.isOpen || app.lexicon.on || !app.metas.length || app.shelf.dragging) this.idle = 0;
+      if (this.fresh || this.coming || !this.used || app.reader.isOpen || app.lexicon.on || !app.metas.length || app.shelf.dragging) this.idle = 0;
       else if ((this.idle += dt) > 1.2) {
         if (this.cases.length && !this.building) {
           this.cases.forEach((c) => this.lower(c));
@@ -1045,7 +1048,10 @@ export class Bookcase {
     if (!g.went || g.done) return;
     const t = this.held ?? this.t;
     this.held = null;
-    if (!this.on) return;
+    if (!this.on) {
+      if (this.coming && t <= 0.22) this.toggle(); // (mal se mexeu: fica na mesa, como abaixo)
+      return;
+    }
     this.goal = g.at === 'table' ? (t > 0.22 ? 1 : 0) : t < 0.8 ? 0 : 1;
     this.said();
     this.app.invalidate();
@@ -1101,7 +1107,7 @@ export class Bookcase {
     const R = roomLight;
     const was = { P: R.flameP.value.map((v) => v.clone()), C: R.flameC.value.map((v) => v.clone()), D: R.shadeDir.value.clone(), K: R.shadeCone.value.clone() };
     const all = [...(this.leaving?.cases || []), ...this.cases].filter((c) => c.group);
-    const { grupo: barra } = app.mesa; // (os botões, na parede como o título: desenhados com ela, uma vez só)
+    const { grupo: barra } = app.mesa; // (os botões)
     const show = { barra: barra.visible, stage: app.stage.mesh.visible, titles: app.titles.group.visible, lamps: app.lamps.group.visible, shelf: app.shelf.group.visible };
     const vis = all.map((c) => c.group.visible);
     const fly = this.fliers.filter((f) => f.mesh).map((f) => [f.mesh, f.mesh.visible]);
@@ -1149,12 +1155,12 @@ export class Bookcase {
     // the wall and the ground, the titles
     only(null);
     flying(false);
-    app.lamps.group.visible = app.shelf.group.visible = false;
+    app.lamps.group.visible = app.shelf.group.visible = barra.visible = false;
     // (the table's lamp leaves the wall first)
     R.flameC.value.forEach((C, i) => left[i] && C.multiplyScalar(1 - smoothstep(0, 0.2, t)));
     renderer.render(app.scene, cam);
     lampsBack();
-    app.stage.mesh.visible = app.titles.group.visible = barra.visible = false;
+    app.stage.mesh.visible = app.titles.group.visible = false;
 
     const night = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.16;
     const order = all.filter((c, i) => vis[i]).sort((a, b) => a.f - (a.soft || 0) - (b.f - (b.soft || 0)));
@@ -1193,11 +1199,15 @@ export class Bookcase {
       }
     }
     lampsBack();
+    // os botões, por cima de tudo e uma vez só (a sombra deles se somaria)
+    only(null);
+    app.lamps.group.visible = false;
+    barra.visible = show.barra;
+    direct();
     flying(true);
     all.forEach((c, i) => (c.group.visible = vis[i]));
     app.stage.mesh.visible = show.stage;
     app.titles.group.visible = show.titles;
-    barra.visible = show.barra;
     app.lamps.group.visible = show.lamps;
     app.shelf.group.visible = show.shelf;
     this.group.visible = false;

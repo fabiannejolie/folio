@@ -64,18 +64,28 @@ export class Haze {
     const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     this.rt = [new THREE.WebGLRenderTarget(w, h, { ...o, samples: 4 }), new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false })];
   }
-  /** Os programas do que há em `what` prontos antes de servirem, para a tela e para os quadros daqui: cada um é feito para onde desenha. */
+  /**
+   * Os programas do que há em `what` prontos antes de servirem, para a tela e para os quadros daqui (cada um é feito para onde desenha), e os
+   * dois que desfocam. Ninguém espera por eles mais de 8 s: há placas que nunca avisam.
+   */
   async ready(what, cam, scene) {
     this.size();
     const { renderer } = this;
     const made = new Set();
-    for (const to of [null, this.rt[0]]) {
-      renderer.setRenderTarget(to);
-      for (const m of renderer.compile(what, cam, scene)) made.add(renderer.properties.get(m).currentProgram);
+    const ask = (...it) => renderer.compile(...it).forEach((m) => made.add(renderer.properties.get(m).currentProgram));
+    try {
+      for (const [to, mine] of [[null, this.over], [this.rt[0], this.blur]]) {
+        renderer.setRenderTarget(to);
+        this.quad.material = mine;
+        ask(what, cam, scene);
+        ask(this.flat, this.eye);
+      }
+    } finally {
+      renderer.setRenderTarget(null);
     }
-    renderer.setRenderTarget(null);
     // (o compileAsync do three.js nunca acaba se um material for embora no meio da espera)
-    while ([...made].some((p) => p.program && !p.isReady())) await new Promise((r) => setTimeout(r, 10));
+    const until = performance.now() + 8000;
+    while (performance.now() < until && [...made].some((p) => p.program && !p.isReady())) await new Promise((r) => setTimeout(r, 10));
   }
   drop() {
     this.rt?.forEach((t) => t.dispose());

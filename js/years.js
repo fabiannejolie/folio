@@ -683,9 +683,11 @@ export class Years {
     const { renderer, quad, cam } = this.paper;
     const was = renderer.getRenderTarget();
     renderer.setRenderTarget(this.clouds); // (um programa é feito para onde desenha)
-    const made = [this.contorno, this.stain, this.shape].map((m) => renderer.compileAsync(new THREE.Mesh(quad.geometry, m), cam));
-    renderer.setRenderTarget(was);
-    return Promise.all(made).catch(() => {});
+    try {
+      return Promise.all([this.contorno, this.stain, this.shape].map((m) => renderer.compileAsync(new THREE.Mesh(quad.geometry, m), cam))).catch(() => {});
+    } finally {
+      renderer.setRenderTarget(was);
+    }
   }
 
   /** The clouds everything here is made from. */

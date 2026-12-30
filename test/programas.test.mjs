@@ -40,25 +40,48 @@ test('the wear of the pages has its programs made for where it is drawn, which i
   assert.equal(renderer.getRenderTarget(), null);
 });
 
-test('what is seen out of focus has its programs made for the screen and for the picture it is blurred in, and nobody waits for one that has gone', async () => {
-  const program = () => ({ program: {}, isReady: () => false });
-  const made = new Map();
+/** A renderer whose programs are never ready. made: [material, where to, its program]. */
+const slow = () => {
+  const made = [];
   const renderer = {
     ...notes(),
-    compile(what) {
-      made.set(this.getRenderTarget(), (this.last = program()));
-      return new Set([what.material]);
+    compile: ({ material, children }) => {
+      material ??= children[0].material;
+      made.push([material, renderer.getRenderTarget(), { program: {}, isReady: () => false }]);
+      return new Set([material]);
     },
-    properties: { get: () => ({ currentProgram: renderer.last }) },
+    properties: { get: () => ({ currentProgram: made.at(-1)[2] }) },
   };
+  return { renderer, made };
+};
+
+test('what is seen out of focus has its programs made for the screen and for the picture it is blurred in, those that blur it too', async () => {
+  const { renderer, made } = slow();
   const haze = new Haze(renderer);
   let ready = false;
   const wait = haze.ready({ material: 'wood' }, {}, {}).then(() => (ready = true));
-  assert.deepEqual(new Set(made.keys()), new Set([null, haze.rt[0]]));
+  assert.deepEqual(made.map(([m, to]) => [m, to]), [['wood', null], [haze.over, null], ['wood', haze.rt[0]], [haze.blur, haze.rt[0]]]);
   assert.equal(renderer.getRenderTarget(), null);
-  made.get(null).isReady = () => true;
+  made.slice(1).forEach(([, , p]) => (p.isReady = () => true));
   await new Promise((r) => setTimeout(r, 40));
-  assert.equal(ready, false); // (the other one is still being made)
-  made.get(haze.rt[0]).program = undefined; // (three.js, when the last material that uses it goes)
+  assert.equal(ready, false); // (one is still being made)
+  made[0][2].program = undefined; // (three.js, when the last material that uses it goes: nobody waits for that one)
   await wait;
+});
+
+test('nobody waits for ever for a chip that never says its programs are ready', async (t) => {
+  const { renderer } = slow();
+  let clock = 0;
+  t.mock.method(performance, 'now', () => (clock += 1000));
+  await new Haze(renderer).ready({ material: 'wood' }, {}, {});
+  assert.ok(clock > 8000);
+});
+
+test('a chip that goes away while programs are asked for leaves the screen as the place to draw to', async () => {
+  const renderer = { ...notes(), compile() { if (this.getRenderTarget()) throw new Error('lost'); return new Set(); } };
+  await assert.rejects(new Haze(renderer).ready({}, {}, {}));
+  assert.equal(renderer.getRenderTarget(), null);
+  const gone = { ...notes(), compileAsync() { throw new Error('lost'); } };
+  assert.throws(() => new Years({ renderer: gone, quad: {}, cam: {}, cockle: {} }).warm());
+  assert.equal(gone.getRenderTarget(), null);
 });
