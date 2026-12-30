@@ -568,7 +568,7 @@ export class Lexicon {
   }
   /** Its pages, opened. */
   docsOf(e) {
-    return (e.docs ||= Promise.all([e.blob.arrayBuffer().then((b) => openBookPdf(b, e.meta)), Painter.hire(e.blob, e.meta)]).catch((err) => {
+    return (e.docs ||= Promise.all([openBookPdf(e.blob, e.meta), Painter.hire(e.blob, e.meta)]).catch((err) => {
       e.docs = null;
       throw err;
     }));

@@ -304,7 +304,7 @@ export class Reader {
   async bringDoc() {
     const blob = await store.getFile(this.meta.id);
     if (!blob) throw new Error(tr('The PDF file for this book is missing.'));
-    return Promise.all([blob.arrayBuffer().then((buf) => openBookPdf(buf, this.meta)), Painter.hire(blob, this.meta)]);
+    return Promise.all([openBookPdf(blob, this.meta), Painter.hire(blob, this.meta)]);
   }
   letDocsGo(docs, painters) {
     for (const doc of docs) doc.destroy();

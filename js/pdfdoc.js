@@ -28,8 +28,26 @@ const DOC_OPTS = {
   ...(IN_WORKER && { isOffscreenCanvasSupported: false, isImageDecoderSupported: false }),
 };
 
-/** escan: o que se sabe do livro como digitalização (meta.escan, escan.js). */
+const IN_PIECES = 20e6; // bytes (a smaller file is sooner read whole)
+/** A kept file, of which pdf.js gets the pieces it asks for and no more: a big scan opens without being read whole. */
+function pieces(file) {
+  const range = new pdfjsLib.PDFDataRangeTransport(file.size, null);
+  const broken = new Promise((_, no) => {
+    range.requestDataRange = (from, to) => file.slice(from, to).arrayBuffer().then((b) => range.onDataRange(from, new Uint8Array(b)), (e) => (console.error('pdf', e), no(e)));
+  });
+  return { range, broken };
+}
+
+/** bytes: or the file they are in (a Blob). escan: o que se sabe do livro como digitalização (meta.escan, escan.js). */
 export async function openPdf(bytes, escan = null, more = {}) {
+  if (bytes instanceof Blob) {
+    // (not in Safari, which may lose a kept file while the page sleeps; nor a damaged one, whose index pdf.js would look for all through it)
+    if (bytes.size > IN_PIECES && PAINTS_ITSELF && (await bytes.slice(-2048).text()).includes('startxref')) {
+      const { range, broken } = pieces(bytes);
+      return comoLivro(await Promise.race([pdfjsLib.getDocument({ range, disableStream: true, ...DOC_OPTS, ...more }).promise, broken]), escan);
+    }
+    bytes = await bytes.arrayBuffer();
+  }
   // pdf.js transfers (detaches) the buffer it is given, so hand it a copy.
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
   const task = pdfjsLib.getDocument({ data, ...DOC_OPTS, ...more });

@@ -281,7 +281,7 @@ export class Pages {
         if (this.visit !== visit) return painter.leave();
         this.painters.push(painter);
       } else {
-        const doc = await openBookPdf(await blob.arrayBuffer(), this.meta);
+        const doc = await openBookPdf(blob, this.meta);
         if (this.visit !== visit) return doc.destroy();
         this.docs.push(doc);
       }

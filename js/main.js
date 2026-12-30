@@ -435,7 +435,7 @@ class App {
         }
         let doc = null;
         try {
-          doc = await openPdf(await blob.arrayBuffer(), novo(m) ? null : m.escan);
+          doc = await openPdf(blob, novo(m) ? null : m.escan);
           if (novo(m)) {
             const escan = await examinar(doc, renderPageToCanvas);
             const cur = this.metas.find((x) => x.id === m.id);
@@ -697,7 +697,7 @@ class App {
       if (avesso === false && limpa === undefined && dupla === undefined) return;
       meta = achar();
     }
-    const doc = await openPdf(await (await store.getFile(id)).arrayBuffer());
+    const doc = await openPdf(await store.getFile(id));
     let preso = false;
     try {
       // (nunca examinado, ou a separação ainda não foi procurada)

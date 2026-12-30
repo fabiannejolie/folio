@@ -19,7 +19,7 @@ const ownerDocument = { fonts: self.fonts, createElement: () => makeCanvas(1, 1)
 
 const jobs = {
   async open({ file, turned, escan }) {
-    doc = await openBookPdf(await file.arrayBuffer(), { turned, escan }, { ownerDocument, worker: ownWorker(), FilterFactory: Filters, useWorkerFetch: true });
+    doc = await openBookPdf(file, { turned, escan }, { ownerDocument, worker: ownWorker(), FilterFactory: Filters, useWorkerFetch: true });
     return [{}];
   },
 
