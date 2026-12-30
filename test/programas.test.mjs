@@ -69,6 +69,7 @@ test('what is seen out of focus or under the magnifier is drawn by the programs 
     renderer.compile(haze.flat, haze.eye);
   }
   assert.equal(context.programs, 3);
+  assert.deepEqual(haze.rt.map((t) => t.texture.internalFormat), ['RGBA8', 'RGBA8']); // (the colours are converted already: not once more on the way in)
 });
 
 /** A renderer whose programs are never ready. what is asked for: a list of programs. */
@@ -99,8 +100,9 @@ test('a chip that goes away while programs are asked for leaves the screen as th
   assert.equal(gone.getRenderTarget(), null);
 });
 
-/** A reader that has made nothing yet. waits: the programs it has asked for, by name, and how to say that one is ready. */
-async function reader() {
+/** A reader that has made nothing yet. names: the programs it has asked for; say: one of them is ready (or, 2, could not be made). */
+async function reader(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   globalThis.document ??= { documentElement: {}, createElement: () => ({ getContext: () => ({}) }) }; // (enough of a page for the modules to load)
   const { Reader } = await import('../js/reader.js');
   const waits = [];
@@ -110,16 +112,17 @@ async function reader() {
   const r = Object.assign(Object.create(Reader.prototype), {
     app, cold: [], active: false, pool: [{ restMat: ['right', 'left'], airMat: ['front'] }], closeup: { compile: () => ask('close up') },
     prepare() {
-      this.model = { mats: { board: 'board' } };
+      this.model ||= { mats: { board: 'board' } };
     },
   });
   const names = () => waits.map(([name]) => name);
-  const say = async (name, how = 1) => (waits.find((w) => w[0] === name)[how](), await new Promise((ok) => setTimeout(ok)));
-  return { r, names, say };
+  const settle = () => new Promise((ok) => setImmediate(ok));
+  const say = async (name, how = 1) => (waits.find((w) => w[0] === name)[how](), await settle());
+  return { r, names, say, settle };
 }
 
-test('the programs of the open book are asked for two at a time, those to look at it from close by last: the browser makes three at once, and needs one itself', async () => {
-  const { r, names, say } = await reader();
+test('the programs of the open book are asked for two at a time, those to look at it from close by last: the browser makes three at once, and needs one itself', async (t) => {
+  const { r, names, say } = await reader(t);
   r.warm();
   assert.deepEqual(names(), ['stains', 'edges']);
   await say('edges');
@@ -134,11 +137,37 @@ test('the programs of the open book are asked for two at a time, those to look a
   assert.deepEqual(names().slice(6), ['close up']);
 });
 
-test('… and all that are left as soon as somebody waits for them', async () => {
-  const { r, names } = await reader();
+test('… and all that are left as soon as a book is opened', async (t) => {
+  const { r, names } = await reader(t);
   r.warm();
-  r.hurry();
+  Object.assign(r, { flights: [], hover: {}, pan: new THREE.Vector2(), panTarget: new THREE.Vector2(), startView() {} });
+  Object.assign(r.app, { lexicon: {}, shelf: { buildModel() {}, ensureCover() {} } });
+  r.model.use = () => {
+    throw new Error('far enough'); // (what comes next wants a whole book)
+  };
+  await assert.rejects(r.open({ meta: {}, d: { leaves: 10 }, mats: {}, model: {} }), /far enough/);
   assert.deepEqual(names(), ['stains', 'edges', 'right', 'left', 'front', 'board']);
   r.hurry();
   assert.equal(names().length, 6);
+});
+
+test('… those for the paper of the book you rest on come after them', async (t) => {
+  const { r, names, say, settle } = await reader(t);
+  r.app.shared.paper.ready = new Map([['', []]]); // (a plain sheet: its pages are among the first)
+  r.warm();
+  r.warmPaper({ print: [], through: [] });
+  await settle();
+  assert.deepEqual(names(), ['stains', 'edges']);
+  for (const name of ['stains', 'edges', 'right', 'left', 'front', 'board']) await say(name);
+  assert.deepEqual(names().slice(6), ['close up', 'close up']);
+});
+
+test('… and a chip that never says one is ready does not hold up the others for more than 8 s', async (t) => {
+  const { r, names, settle } = await reader(t);
+  r.warm();
+  for (const asked of [4, 6]) {
+    t.mock.timers.tick(8000);
+    await settle();
+    assert.equal(names().length, asked);
+  }
 });

@@ -147,7 +147,8 @@ export class Reader {
   }
   async askNext() {
     try {
-      await this.cold.shift()();
+      // (há placas que nunca avisam: nenhum segura a fila por mais de 8 s)
+      await Promise.race([this.cold.shift()(), new Promise((ok) => setTimeout(ok, 8000))]);
     } catch {
       // (não pôde ser feito agora: será, quando for desenhado)
     }
