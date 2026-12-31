@@ -4,7 +4,9 @@
 const PRIVACY = `<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Folio: privacidade</title>
 <body style="font:17px/1.6 Georgia,serif;max-width:36em;margin:3em auto;padding:0 1em"><h1>Privacidade</h1>
 <p>O Folio é um leitor de uso pessoal. Seus livros, anotações e lugar de leitura ficam no seu aparelho e, se você ligar a sincronização, na pasta "Folio" do seu próprio Google Drive.</p>
-<p>O Folio só enxerga os arquivos que ele mesmo criou no Drive. Nada é guardado em outro servidor, nem compartilhado com ninguém.</p>
+<p>O Folio só enxerga os arquivos que ele mesmo criou no Drive.</p>
+<p>O servidor do site, na Cloudflare, guarda a chave da IA, as palavras e os artigos já consultados, as conversas e os mapas dos livros. Enquanto um mapa está sendo feito, guarda também o texto do livro, que é apagado quando o mapa fica pronto. Se o mapa falhar e não for pedido de novo, o texto é apagado quando o servidor reiniciar depois de 30 dias.</p>
+<p>Se você usar a IA, o texto do livro, ou a parte dele que a pergunta pede, vai para o Google (Gemini). Com uma chave gratuita, o Google pode usar esse texto para treinar os modelos dele, e pessoas podem lê-lo. As palavras que você procura vão para o Wikcionário, o Dicionário Aberto e a Wikipédia. Os dicionários que você baixa vêm do GitHub.</p>
 <p>Para retirar o acesso, desligue a sincronização nos ajustes ou remova o Folio em <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.</p>`;
 const KEEP = '__Host-folio-drive';
 const ASKED = '__Host-folio-asked';
