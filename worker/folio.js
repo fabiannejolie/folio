@@ -6,11 +6,13 @@ import { rotasDaIA } from '../servidor/ia.mjs';
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS guarda (chave TEXT PRIMARY KEY, dados TEXT, em INTEGER)',
   'CREATE TABLE IF NOT EXISTS conversas (id TEXT PRIMARY KEY, livro TEXT, titulo TEXT, trecho TEXT, pagina INTEGER, criada INTEGER, em INTEGER)',
+  // (the maps still being made: part -1 is what was asked; the others, the pieces of the book and what was read of them)
+  'CREATE TABLE IF NOT EXISTS mapeando (livro TEXT, parte INTEGER, dados TEXT, PRIMARY KEY (livro, parte)) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS mensagens (id INTEGER PRIMARY KEY, conversa TEXT, quem TEXT, texto TEXT, em INTEGER)',
 ];
 
 /** What servidor/ia.mjs asks of a `banco` (servidor/banco.mjs), over the object's own SQLite. */
-function banco(sql) {
+export function banco(sql) {
   for (const t of TABLES) sql.exec(t);
   const all = (q, ...p) => sql.exec(q, ...p).toArray();
   const get = (chave) => all('SELECT dados, em FROM guarda WHERE chave = ?', chave)[0];
@@ -24,6 +26,10 @@ function banco(sql) {
       return r && { ...JSON.parse(r.dados), em: r.em };
     },
     guardarPalavra: (p, dados) => put(`palavra|${p}`, dados),
+    pedidosDeMapa: () => all('SELECT livro, dados FROM mapeando WHERE parte = -1').map((r) => ({ livro: r.livro, dados: JSON.parse(r.dados) })),
+    partesDoMapa: (livro) => all('SELECT dados FROM mapeando WHERE livro = ? AND parte >= 0 ORDER BY parte', livro).map((r) => JSON.parse(r.dados)),
+    guardarParte: (livro, parte, dados) => all('INSERT OR REPLACE INTO mapeando VALUES (?, ?, ?)', livro, parte, JSON.stringify(dados)),
+    esquecerMapa: (livro) => all('DELETE FROM mapeando WHERE livro = ?', livro),
     conversas: (livro) => all('SELECT c.*, (SELECT count(*) FROM mensagens m WHERE m.conversa = c.id) AS n FROM conversas c WHERE livro = ? ORDER BY em DESC LIMIT 100', livro),
     conversa: (id) => {
       const [c] = all('SELECT * FROM conversas WHERE id = ?', id);
@@ -87,6 +93,7 @@ export class Folio {
   constructor(ctx) {
     const store = banco(ctx.storage.sql);
     this.ia = rotasDaIA(store, store.cofre);
+    this.ia.retomar();
   }
 
   fetch(request) {

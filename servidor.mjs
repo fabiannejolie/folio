@@ -155,4 +155,7 @@ servidor.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `A porta ${PORTA} já está em uso: o Folio já deve estar aberto em http://localhost:${PORTA}` : e);
   process.exit(1);
 });
-servidor.listen(PORTA, '127.0.0.1', () => console.log(`Folio em http://localhost:${PORTA}  ·  acervo em ${PASTA}`));
+servidor.listen(PORTA, '127.0.0.1', () => {
+  console.log(`Folio em http://localhost:${PORTA}  ·  acervo em ${PASTA}`);
+  ia.retomar();
+});

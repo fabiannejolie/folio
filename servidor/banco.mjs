@@ -41,6 +41,8 @@ export class Banco {
         quem TEXT NOT NULL, texto TEXT NOT NULL, em INTEGER
       );
       CREATE INDEX IF NOT EXISTS mensagens_conversa ON mensagens (conversa, id);
+      -- os mapas que a IA ainda faz: parte -1 é o pedido; as outras, os trechos do livro e o que já se leu deles
+      CREATE TABLE IF NOT EXISTS mapeando (livro TEXT, parte INTEGER, dados TEXT, PRIMARY KEY (livro, parte)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS dicionario (palavra TEXT PRIMARY KEY, dados TEXT, em INTEGER);
       -- para olhar o acervo com qualquer programa de SQLite
       CREATE VIEW IF NOT EXISTS livros AS
@@ -133,6 +135,7 @@ export class Banco {
     for (const r of this.q.doLivro.all(id)) this.por(r.tipo, r.chave, id, null, { em, apagado: true, aparelho });
     this.por('livro', id, id, null, { em, apagado: true, aparelho });
     this.db.prepare('DELETE FROM conversas WHERE livro = ?').run(id);
+    this.esquecerMapa(id);
     for (const parte of Object.keys(PARTES)) {
       const de = this.caminho(id, parte);
       if (!existsSync(de)) continue;
@@ -194,6 +197,20 @@ export class Banco {
   }
   apagarConversa(id) {
     this.db.prepare('DELETE FROM conversas WHERE id = ?').run(id);
+  }
+
+  // ---------------------------------------------------------------- os mapas que a IA ainda faz
+  pedidosDeMapa() {
+    return this.db.prepare('SELECT livro, dados FROM mapeando WHERE parte = -1').all().map((r) => ({ livro: r.livro, dados: JSON.parse(r.dados) }));
+  }
+  partesDoMapa(livro) {
+    return this.db.prepare('SELECT dados FROM mapeando WHERE livro = ? AND parte >= 0 ORDER BY parte').all(livro).map((r) => JSON.parse(r.dados));
+  }
+  guardarParte(livro, parte, dados) {
+    this.db.prepare('INSERT OR REPLACE INTO mapeando VALUES (?, ?, ?)').run(livro, parte, JSON.stringify(dados));
+  }
+  esquecerMapa(livro) {
+    this.db.prepare('DELETE FROM mapeando WHERE livro = ?').run(livro);
   }
 
   // ---------------------------------------------------------------- dicionário (o que já foi procurado)

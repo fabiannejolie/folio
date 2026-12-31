@@ -93,8 +93,9 @@ export class IaUI {
     const vivo = () => this.panelMode === 'book' && document.contains(box) && r.meta === meta;
     clearTimeout(this.mapaT);
     const mapa = await mapaDe(meta.id).catch(() => null);
-    let a = null;
-    if (acervo.ligado) a = (await pedir(`livros/${encodeURIComponent(meta.id)}/andamento`).then((x) => x.json()).catch(() => ({}))).andamento;
+    let x = {};
+    if (acervo.ligado) x = await pedir(`livros/${encodeURIComponent(meta.id)}/andamento`).then((y) => y.json()).catch(() => x);
+    const a = x.andamento;
     if (!vivo()) return;
     if (a && !a.pronto && !a.erro) {
       box.innerHTML = `<p>${a.fase === 'organizando' ? tr('Sorting chapters, themes and characters') : tr('Reading the book')}</p><div class="meter"><i style="width:${Math.max(3, Math.round((100 * a.feito) / a.total))}%"></i></div><p class="quiet">${tr('You can keep reading meanwhile.')}</p>`;
@@ -103,6 +104,11 @@ export class IaUI {
       return;
     }
     if (mapa) return this.desenharMapa(box, mapa);
+    // (ficou pronto sem ninguém olhando)
+    if (x.mapa && x.mapa.paginas === meta.pages) {
+      await this.app.chegouMapa(meta.id, x.mapa);
+      return vivo() && this.desenharMapa(box, x.mapa);
+    }
     this.oferecerMapa(box, a && a.erro && trMessage(a.erro));
   }
 
@@ -477,15 +483,22 @@ export class Vestir {
       if (!x || (a && !a.pronto && !a.erro)) return v.set(id, setTimeout(olhar, 2500));
       v.delete(id);
       if (!x.mapa) return;
-      await porMapa(x.mapa);
+      const meta = await this.chegouMapa(id, x.mapa);
       const r = this.reader;
-      const meta = r.isOpen && r.meta.id === id ? r.meta : this.metas.find((m) => m.id === id);
-      if (!meta) return;
-      if (!meta.paper && !meta.antes) this.vestir(meta, x.mapa.material);
-      this.ui.toast(tr('Map ready: {0}', meta.title), 4000);
       const p = this.ui.panelMode === 'book' && this.ui.panelBody.querySelector('[data-pane="mapa"]');
-      if (p && !p.hidden && r.meta === meta) this.ui.fillMapa(p);
+      if (p && !p.hidden && meta && r.meta === meta) this.ui.fillMapa(p);
     };
     v.set(id, setTimeout(olhar, 800));
+  }
+
+  /** Guarda o mapa que o servidor fez e veste o livro. → a ficha do livro, se ele ainda está aqui. */
+  async chegouMapa(id, mapa) {
+    await porMapa(mapa);
+    const r = this.reader;
+    const meta = r.isOpen && r.meta.id === id ? r.meta : this.metas.find((m) => m.id === id);
+    if (!meta) return null;
+    if (!meta.paper && !meta.antes) this.vestir(meta, mapa.material);
+    this.ui.toast(tr('Map ready: {0}', meta.title), 4000);
+    return meta;
   }
 }
