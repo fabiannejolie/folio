@@ -4,6 +4,7 @@ import { LANG, LANGS, number, setLang, tr } from './i18n.js';
 import { ICON, nameIt } from './icons.js';
 import { sectionsOf } from './arrange.js';
 import { bare, folders, partsOf, way, within } from './places.js';
+import { BuscaTudo, basta } from './buscatudo.js';
 import { fromOf, pageOf, readTo } from './leaves.js';
 import { BINDINGS, bindingKind, defaultBinding, setDefaultBinding } from './binding.js';
 import { GSM_RANGE, PAPER_ORDER, PAPER_TYPES, fullSettings, papelDe } from './paper.js';
@@ -61,6 +62,7 @@ export class PanelUI {
     this.fecharDicionario();
     this.fecharCartela();
     this.closePopovers();
+    this.fecharBusca();
     this.panelMode = mode;
     this.panel.dataset.side = mode === 'index' || mode === 'book' ? 'left' : 'right';
     this.panel.setAttribute('aria-label', name || tr('About this book'));
@@ -81,6 +83,7 @@ export class PanelUI {
   closePanel() {
     const was = this.panelMode;
     if (this.panel.contains(document.activeElement)) document.activeElement.blur(); // (a name being typed is kept)
+    this.fecharBusca();
     this.panel.hidden = true;
     this.panelMode = null;
     if (this.opener && this.app.tabbing && this.opener.isConnected) this.opener.focus();
@@ -110,7 +113,8 @@ export class PanelUI {
            const p = read(m);
            return `<li><button type="button" data-id="${esc(m.id)}" class="${cur && cur.id === m.id ? 'here' : ''}"><span class="tick" aria-hidden="true">${ICON.check}</span><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span>${p ? `<span class="ring" style="--p:${p}" role="img" aria-label="${tr('{0} percent read', p)}"></span>` : ''}</button></li>`;
          })
-         .join('')}</ul>`,
+         .join('')}</ul>
+       <section id="no-texto" hidden><h3>${tr('In the text')}</h3><div></div><footer class="quiet"></footer></section>`,
       `${field('f-books', tr('Search your books'))}<button type="button" class="ib" data-act="select" aria-label="${tr('Tick several')}" title="${tr('Tick several')}" aria-pressed="false">${ICON.select}</button>`,
     );
     const list = body.querySelector('#all-books');
@@ -139,6 +143,7 @@ export class PanelUI {
         if (app.reader.isOpen) return void app.openBookById(metas.find((m) => m.shelf === s.id && within(partsOf(m.section), path)).id);
         app.goToFolder(s.id, path);
       });
+      let nomes = '';
       find.addEventListener('input', () => {
         const words = fold(find.value).f.split(' ').filter(Boolean);
         let n = 0;
@@ -159,12 +164,17 @@ export class PanelUI {
         const box = body.querySelector('#found-folders');
         box.hidden = !found.length;
         box.innerHTML = found.map((x) => `<li><button type="button" data-folder="${all.indexOf(x)}"><span class="sp" aria-hidden="true">${ICON.shelf}</span><span class="w"><b>${esc(x.name)}</b>${x.above ? `<small>${esc(x.above)}</small>` : ''}</span><span class="n">${x.count}</span></button></li>`).join('');
-        this.panel.querySelector('.find .n').textContent = words.length ? n : '';
+        nomes = words.length ? n : '';
+        this.panel.querySelector('.find .n').textContent = nomes;
         sync();
+        clearTimeout(this.buscaT);
+        this.buscaT = setTimeout(() => this.buscarNoTexto(find.value.trim(), metas, () => nomes), 250);
       });
       typing(find, () => {
         const b = [...list.querySelectorAll('[data-id]')].find((x) => !x.parentElement.hidden);
+        const t = body.querySelector('#no-texto [data-hit]');
         if (b && !on()) b.click();
+        else if (t && !on()) t.click();
         else find.blur();
       });
     }
@@ -265,6 +275,71 @@ export class PanelUI {
     });
     if (tirar) list.classList.add('selecting');
     sync();
+  }
+
+  // ------------------------------------------------------------------ … and in the text of them all
+  /** What is typed over the shelf, looked for in the books' text too (buscatudo.js). nomes(): how many are called so. */
+  buscarNoTexto(q, metas, nomes) {
+    const sec = $('no-texto');
+    if (!sec || (!this.busca && !basta(q))) return;
+    const [, lista, pe] = sec.children;
+    const POUCOS = 3;
+    let total = 0;
+    const linha = (m, nums, h) =>
+      `<li><button type="button" data-hit="${esc(m.id)}" data-n="${h.n}" data-a="${h.a}"><span class="w">… ${esc(h.round[0])}<b>${esc(h.round[1])}</b>${esc(h.round[2])} …</span><span class="n">${esc(nums.name(h.n))}</span></button></li>`;
+    const partes = {
+      novo: () => {
+        lista.textContent = '';
+        total = 0;
+      },
+      achou: (m, { n, hits }) => {
+        total += n;
+        const nums = new Numbers(m);
+        const s = spineSize(this.app, m);
+        const el = document.createElement('div');
+        el.innerHTML = `<ul class="rows books"><li><button type="button" data-hit="${esc(m.id)}" data-n="${hits[0].n}" data-a="${hits[0].a}"><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span><span class="n">${n}</span></button></li></ul><ul class="rows finds">${hits.slice(0, POUCOS).map((h) => linha(m, nums, h)).join('')}${n > POUCOS ? `<li><button type="button" class="outros">${tr('{0} more in this book', n - POUCOS)}</button></li>` : ''}</ul>`;
+        el.querySelector('.outros')?.addEventListener('click', (e) => {
+          const li = e.currentTarget.parentElement;
+          li.insertAdjacentHTML('beforebegin', hits.slice(POUCOS).map((h) => linha(m, nums, h)).join(''));
+          if (n > hits.length) li.innerHTML = `<p class="quiet">${tr('Open the book to go through the other {0}.', n - hits.length)}</p>`;
+          else li.remove();
+        });
+        lista.append(el);
+      },
+      andou: () => {
+        const b = this.busca;
+        if (!b) return; // (fechada)
+        sec.hidden = !b.q;
+        this.panel.querySelector('.find .n').textContent = (b.q && total) || nomes();
+        const lendo = b.lidos < b.total;
+        const ditos = [
+          b.passou && !lendo && !total && tr('Not found in the text of the books.'),
+          b.longe.size && tr('Not on this device yet: {0}', b.longe.size),
+          b.vazios.size && tr('Scans, without words to search: {0}', b.vazios.size),
+          b.falhou.size && tr('Could not be read: {0}', b.falhou.size),
+        ].filter(Boolean);
+        pe.innerHTML = `${lendo ? `<p>${tr('Reading the books for the first time: {0} of {1}', b.lidos + 1, b.total)}</p><div class="meter"><i style="width:${(100 * b.lidos) / b.total}%"></i></div>` : ''}${ditos.map((x) => `<p>${x}</p>`).join('')}`;
+      },
+    };
+    if (!this.busca) {
+      this.busca = new BuscaTudo(metas, {});
+      lista.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-hit]');
+        if (!b) return;
+        const { hit, n, a } = b.dataset;
+        const { q } = this.busca;
+        this.closePanel();
+        this.app.openBookById(hit, +n, { q, n: +n, a: +a });
+      });
+    }
+    Object.assign(this.busca, partes).procurar(q);
+    partes.andou();
+  }
+
+  fecharBusca() {
+    clearTimeout(this.buscaT);
+    if (this.busca) this.busca.fechar();
+    this.busca = null;
   }
 
   // ------------------------------------------------------------------ one of your shelves

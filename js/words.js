@@ -113,7 +113,8 @@ export class Words {
   openText() {
     this.text = new BookText(this.meta, this.d.Wp / this.d.Hp);
     this.nums = new Numbers(this.meta);
-    this.search = null; // { q, hits, at }
+    // { q, hits, at }; opened at a find of the search through all the books: that search goes on here (busca: { q, n, a })
+    this.search = this.busca ? { q: this.busca.q, hits: [], at: -1 } : null;
     this.picked = null; // { page, t, a, b }
     this.follow = null;
     this.text.onRead(() => this.textRead());
@@ -163,7 +164,7 @@ export class Words {
     clearTimeout(this.holdT);
     this.dropPicked();
     if (this.text) this.text.close();
-    this.search = this.follow = null;
+    this.search = this.follow = this.busca = null;
   }
 
   // =============================================================== where they are on the screen
@@ -206,7 +207,9 @@ export class Words {
     const hits = this.text.find(q).filter((h) => h.n >= firstInside(this.d.from));
     if (this.meta.rtl) hits.sort((a, b) => b.n - a.n || a.a - b.a);
     let at = -1;
-    if (was) at = hits.findIndex((h) => h.n === was.n && h.a === was.a);
+    const to = was || this.busca;
+    if (to) at = hits.findIndex((h) => h.n === to.n && h.a === to.a);
+    if (at >= 0 || this.text.ready) this.busca = null;
     this.search = { q, hits, at };
     this.markFinds();
     return hits.length;

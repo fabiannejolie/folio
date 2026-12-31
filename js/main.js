@@ -1129,21 +1129,27 @@ class App {
     this.reader.open(e);
   }
 
-  openBookById(id, page) {
+  /** busca: { q, n, a }, what was looked for in all the books and the find to go to (words.js). */
+  openBookById(id, page, busca = null) {
     const meta = this.metas.find((m) => m.id === id);
     if (!meta) return;
     if (this.reader.isOpen) {
       if (this.reader.meta.id === id) {
+        if (busca) {
+          this.reader.busca = busca;
+          this.reader.lookFor(busca.q);
+          this.ui.syncFinder();
+        }
         if (page) this.reader.goToPage(page);
         return;
       }
-      this.pending = { id, page };
+      this.pending = { id, page, busca };
       this.lexicon.drop();
       this.reader.close();
       return;
     }
     // opened at a page: where you were reading is kept to go back to
-    this.pending = { id, at: page || null };
+    this.pending = { id, at: page || null, busca };
     this.selectBook(id);
   }
 
@@ -1164,9 +1170,9 @@ class App {
     }
     this.sync.soon(1000);
     if (this.pending && this.pending.id) {
-      const { id, page } = this.pending;
+      const { id, page, busca } = this.pending;
       this.pending = null;
-      this.openBookById(id, page);
+      this.openBookById(id, page, busca);
     }
   }
 
@@ -2223,6 +2229,7 @@ class App {
       const e = this.shelf.entries[this.shelf.selected];
       if (e && e.meta.id === this.pending.id && Math.abs(this.shelf.p - this.shelf.selected) < 0.02 && Math.abs(e.yaw) < 0.04) {
         const at = this.pending.at ?? null;
+        this.reader.busca = this.pending.busca || null;
         this.pending = null;
         this.reader.open(e, { at });
       }

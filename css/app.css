@@ -1387,6 +1387,21 @@ input[type='range']::-moz-range-thumb {
   text-align: right;
   overflow-wrap: anywhere;
 }
+/* … in the text of all the books, book by book */
+#all-books.selecting ~ #no-texto {
+  display: none;
+}
+#no-texto .finds {
+  margin: 0 -10px 8px 24px;
+}
+#no-texto .outros {
+  color: var(--text2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#no-texto footer p {
+  margin: 12px 0 6px;
+}
 #find-what .ring {
   align-self: center;
 }
