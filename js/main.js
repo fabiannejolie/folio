@@ -2268,7 +2268,7 @@ class App {
     if (this.mesa && this.mesa.update(dt)) busy = true;
     if (busy) this.stirred = true;
     if (busy || beside) this.dirty = Math.max(this.dirty, 2);
-    turnPixels(this, dt);
+    turnPixels(this, dt, gap);
     // a light alone needs only the frames it asks for (flames, leaves and rain 30 a second, or 15 where that is
     // hard work, a lamp none): kinder to the battery during a long sitting
     if (lightFps && !busy && !beside && this.dirty === 0 && t - (this.lastRenderT || 0) >= 1 / (lightFps + 1)) {
