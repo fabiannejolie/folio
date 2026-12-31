@@ -1,0 +1,4 @@
+# What the site's pages may load, run and talk to: only themselves, the dictionaries and Google Drive. (Cloudflare sends
+# this with every file; the sha256 is that of the importmap in index.html, and test/headers.test.mjs says if it changed.)
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-hj9YLHtXa6XlhEuI0Piw3nIiX7fW9qt8Edtric8vsHM='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; connect-src 'self' https://www.googleapis.com https://proclus381.github.io; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'

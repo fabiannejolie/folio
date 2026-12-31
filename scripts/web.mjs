@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 rmSync('www', { recursive: true, force: true });
-for (const f of ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'fonts', 'icons', 'assets', 'vendor', 'voz']) cpSync(f, `www/${f}`, { recursive: true });
+for (const f of ['_headers', 'index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'fonts', 'icons', 'assets', 'vendor', 'voz']) cpSync(f, `www/${f}`, { recursive: true });
 
 // the site's cache is named after what is in it: any change reaches the browsers that have it
 const hash = createHash('sha256');
