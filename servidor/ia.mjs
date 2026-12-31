@@ -122,14 +122,18 @@ export function rotasDaIA(banco, cofre) {
   function andar(id, pedido) {
     const a = { feito: 0, total: 1, fase: 'lendo' };
     andando.set(id, a);
-    mapear(id, a, pedido)
+    // (já pediram este mapa de novo, ou o livro foi apagado: o que ainda vier não se guarda)
+    const vale = () => andando.get(id) === a && banco.pedidosDeMapa().some((x) => x.livro === id);
+    mapear(id, a, pedido, vale)
       .then((m) => {
+        if (!vale()) throw new Error('já não é pedido');
         banco.por('mapa', id, id, m);
         banco.esquecerMapa(id);
         a.pronto = true;
       })
       .catch((e) => {
         console.error('mapa', id, e.message);
+        if (!vale()) return andando.get(id) === a && andando.delete(id);
         a.erro = e.status ? e.message : 'The analysis stopped halfway';
         banco.guardarParte(id, -1, { ...pedido, erro: a.erro });
       })
@@ -151,7 +155,7 @@ export function rotasDaIA(banco, cofre) {
     return partes;
   }
 
-  async function mapear(id, a, { titulo, autor, N, sumario, lingua }) {
+  async function mapear(id, a, { titulo, autor, N, sumario, lingua }, vale) {
     const partes = banco.partesDoMapa(id);
     if (!partes.length) throw erro(422, 'This book has no text to analyse');
     a.total = partes.length + 1;
@@ -172,7 +176,7 @@ Responda só com json neste formato:
         if (p.r) continue;
         const g = { entra: 0, cache: 0, sai: 0 };
         const r = await pedirJSON(sis, `Livro: ${titulo}${autor ? `, de ${autor}` : ''}\n\n${p.texto}`, 6000, g);
-        if (andando.get(id) !== a) return; // (já pediram este mapa de novo)
+        if (!vale()) throw new Error('já não é pedido');
         Object.assign(p, { r, gasto: g });
         banco.guardarParte(id, k, p);
         a.feito++;

@@ -106,8 +106,9 @@ export function mandar() {
 }
 async function mandarJa() {
   try {
-    if ((!acervo.ligado && !(await ver())) || !acervo.guarda) return;
+    if (!acervo.ligado && !(await ver())) return;
     const fila = await feito((await caixa('fila')).getAll());
+    if (!acervo.guarda) return await apagarLa(fila);
     acervo.pendentes = fila.length;
     if (!fila.length) return acervo.aoVer && acervo.aoVer();
     const livros = new Map((await store.listBooks()).map((b) => [b.id, b]));
@@ -145,6 +146,15 @@ async function mandarJa() {
   }
   acervo.aoVer && acervo.aoVer();
 }
+/** O site não guarda livros, só o mapa e as conversas deles: vão-se com o livro. */
+async function apagarLa(fila) {
+  const livros = new Set((await store.listBooks()).map((b) => b.id));
+  for (const it of fila) {
+    if (it.tipo !== 'livro' || !it.apagado || livros.has(it.chave)) continue;
+    await pedir(`livros/${encodeURIComponent(it.chave)}`, { method: 'DELETE' });
+    await tirar(it);
+  }
+}
 /** Fora da fila, a não ser que tenha mudado de novo enquanto ia. */
 async function tirar(it) {
   const s = await caixa('fila', 'readwrite');
@@ -180,7 +190,8 @@ export function buscar(fora = null) {
   return (buscando ||= buscarJa(fora).finally(() => (buscando = null)));
 }
 async function buscarJa(fora) {
-  if (!(await ver()) || !acervo.guarda) return [];
+  if (!(await ver())) return [];
+  if (!acervo.guarda) return mandar(), [];
   const todos = [];
   try {
     const aparelho = await nome();

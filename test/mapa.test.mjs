@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Banco } from '../servidor/banco.mjs';
 import { rotasDaIA } from '../servidor/ia.mjs';
-import { banco as doSite } from '../worker/folio.js';
+import { banco as doSite, Folio } from '../worker/folio.js';
 
 const PAGES = Array.from({ length: 6 }, (_, i) => `${i + 1} `.repeat(15000)); // (one piece each)
 const wait = async (f) => {
@@ -57,6 +57,9 @@ function start(bank, g) {
   return { ia, map: (d) => call('POST', 'analisar', { titulo: 'O mar', paginas: PAGES, lingua: 'pt', ...d }), at: () => call('GET', 'andamento') };
 }
 
+/** A Durable Object's SQLite, over Node's. */
+const over = (db) => ({ exec: (q, ...p) => { const r = db.prepare(q).all(...p); return { toArray: () => r }; } });
+
 const banks = {
   'at home': (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'folio-'));
@@ -67,7 +70,7 @@ const banks = {
   'on the site': (t) => {
     const db = new DatabaseSync(':memory:');
     t.after(() => db.close());
-    return doSite({ exec: (q, ...p) => { const r = db.prepare(q).all(...p); return { toArray: () => r }; } });
+    return doSite(over(db));
   },
 };
 
@@ -112,6 +115,22 @@ for (const [where, make] of Object.entries(banks)) {
     assert.deepEqual(g.asked, ['all']);
   });
 
+  test(`${where}: a book deleted while it is being read stays deleted`, async (t) => {
+    const g = await gemini(t);
+    const bank = make(t);
+    const go = [];
+    g.on = (n) => (n > 2 ? new Promise((ok) => go.push(ok)) : 200);
+    const { map, at } = start(bank, g);
+    await map();
+    await wait(() => go.length === 2);
+    if (bank.esquecerLivro) bank.esquecerLivro('b');
+    else bank.apagarLivro('b', Date.now());
+    for (const ok of go) ok(200);
+    await wait(async () => !(await at()).andamento);
+    await new Promise((ok) => setTimeout(ok, 50));
+    assert.deepEqual([(await at()).mapa, bank.partesDoMapa('b'), bank.pedidosDeMapa(), g.asked.length], [null, [], [], 4]);
+  });
+
   test(`${where}: another language is read from the start`, async (t) => {
     const g = await gemini(t);
     g.on = (n) => (n === 'all' ? 402 : 200);
@@ -133,4 +152,21 @@ test('a map that kills the server every time is not tried for ever', async (t) =
   let last;
   for (let i = 0; i < 6; i++) (last = start(bank, g)).ia.retomar();
   assert.ok((await last.at()).andamento.erro);
+});
+
+test('the site forgets the map and the conversations of a book, and only of that one', async (t) => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const site = new Folio({ storage: { sql: over(db) } });
+  for (const id of ['a/1', 'b']) {
+    site.store.por('mapa', id, id, { id });
+    site.store.abrirConversa({ id: `talk-${id}`, livro: id, titulo: 'x' });
+    site.store.dizer(`talk-${id}`, 'voce', 'hello');
+  }
+  const ask = (method, headers) => site.fetch(new Request('https://x/api/livros/a%2F1', { method, headers }));
+  assert.equal((await ask('DELETE')).status, 403); // (another page can't)
+  assert.equal(site.store.conversas('a/1').length, 1);
+  assert.equal((await ask('DELETE', { 'x-folio': '1' })).status, 200);
+  assert.deepEqual([site.store.ler('mapa', 'a/1'), site.store.conversas('a/1'), site.store.conversa('talk-a/1')], [null, [], undefined]);
+  assert.deepEqual([site.store.ler('mapa', 'b'), site.store.conversa('talk-b').mensagens.length], [{ id: 'b' }, 1]);
 });

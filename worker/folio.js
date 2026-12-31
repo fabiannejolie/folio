@@ -44,6 +44,12 @@ export function banco(sql) {
       all('INSERT INTO mensagens (conversa, quem, texto, em) VALUES (?, ?, ?, ?)', conversa, quem, texto, t);
       all('UPDATE conversas SET em = ? WHERE id = ?', t, conversa);
     },
+    esquecerLivro: (id) => {
+      all('DELETE FROM guarda WHERE chave = ?', `mapa|${id}`);
+      all('DELETE FROM mapeando WHERE livro = ?', id);
+      all('DELETE FROM mensagens WHERE conversa IN (SELECT id FROM conversas WHERE livro = ?)', id);
+      all('DELETE FROM conversas WHERE livro = ?', id);
+    },
     apagarConversa: (id) => {
       all('DELETE FROM mensagens WHERE conversa = ?', id);
       all('DELETE FROM conversas WHERE id = ?', id);
@@ -92,6 +98,7 @@ function response(ready) {
 export class Folio {
   constructor(ctx) {
     const store = banco(ctx.storage.sql);
+    this.store = store;
     this.ia = rotasDaIA(store, store.cofre);
     this.ia.retomar();
   }
@@ -105,6 +112,8 @@ export class Folio {
         // (another site in the browser can't send this header here: only Folio itself changes things)
         if (request.method !== 'GET' && request.headers.get('x-folio') !== '1') throw fail(403, 'only Folio may change the library');
         if (url.pathname === '/api/estado') return json(res, { ok: true, acervo: false, ia: this.ia.estado() });
+        const book = request.method === 'DELETE' && /^\/api\/livros\/([^/]+)$/.exec(url.pathname);
+        if (book) return this.store.esquecerLivro(decodeURIComponent(book[1])), json(res, { ok: true });
         if (!(await this.ia.rota(request, res, url, { json, corpo: (_, max) => body(request, max) }))) throw fail(404, 'it does not exist');
       };
       go().catch((e) => {
