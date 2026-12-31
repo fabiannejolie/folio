@@ -49,6 +49,8 @@ const DEG = Math.PI / 180;
 
 const FOV = 18;
 
+/** Titles of books that could not be had, as a part of what is said ([]: none). */
+const lacking = (t) => (t.length ? [tr('missing: {0}{1}', t.slice(0, 2).join(', '), t.length > 2 ? ' ' + tr('and {0} more', t.length - 2) : '')] : []);
 /** Two colours the same but for rounding? */
 const near = (a, b) => hexToRgb(a).every((v, i) => Math.abs(v - hexToRgb(b)[i]) <= 8);
 
@@ -1371,9 +1373,11 @@ class App {
     this.backing = true;
     try {
       this.saveNow();
-      const file = await makeBackup(this.metas, (i, n, title) => this.ui.toast(title || tr('Backup'), 60000, (i + 0.5) / n));
+      const missing = [];
+      const file = await makeBackup(this.metas, (i, n, title) => this.ui.toast(title || tr('Backup'), 60000, (i + 0.5) / n), missing);
+      const n = this.metas.length - missing.length;
       this.ui.hideToast();
-      if (await this.giveFile(file, 'Folio')) this.ui.toast(tr(this.metas.length === 1 ? '{0} book saved' : '{0} books saved', this.metas.length), 3000);
+      if (await this.giveFile(file, 'Folio')) this.ui.toast([tr(n === 1 ? '{0} book saved' : '{0} books saved', n), ...lacking(missing)].join(', '), missing.length ? 9000 : 3000);
     } catch (err) {
       console.error('backup', err);
       this.ui.toast((tr('The backup failed:') + ' ') + (err.message || err), 7000);
@@ -1396,7 +1400,7 @@ class App {
       this.shelves = loadShelves();
       const parts = [tr(res.added.length === 1 ? '{0} added|one' : '{0} added', res.added.length)];
       if (res.joined) parts.push(tr('{0} already here', res.joined));
-      if (res.lost.length) parts.push(tr('missing: {0}{1}', res.lost.slice(0, 2).join(', '), res.lost.length > 2 ? (' ' + tr('and {0} more', res.lost.length - 2)) : ''));
+      parts.push(...lacking(res.lost));
       this.ui.toast(parts.join(', '), res.lost.length ? 9000 : 3000);
       if (this.reader.isOpen) {
         this.metas = await this.guardados().then((all) => all.map((m) => this.metas.find((x) => x.id === m.id) || m)); // (the open book stays the same object)

@@ -1,7 +1,7 @@
 // The whole library in one file, to keep somewhere safe or take to another device: a ZIP with every PDF as it is (it can
 // be opened without Folio, too), the texts and EPUBs books were made from here, and library.json with everything Folio knows about them: titles, covers, shelves, where
-// you were, bookmarks, all you marked, wrote and noted, and the settings. Bringing one back never takes anything away.
-import { notasDe, porNota } from './acervo.js';
+// you were, bookmarks, all you marked, wrote and noted, the maps the AI made, and the settings. Bringing one back never takes anything away.
+import { mapaDe, mudarMapa, notasDe, porNota } from './acervo.js';
 import { tr } from './i18n.js';
 import { loadShelves, saveShelves } from './arrange.js';
 import { fromOf, relay } from './leaves.js';
@@ -14,17 +14,21 @@ import { unzip, zip } from './zip.js';
 const VERSION = 1;
 const NOT_KEPT = /^folio\.(hint\.|test|sync\.)/;
 
-/** → a File. `step(i, n, title)` as it goes. */
-export async function makeBackup(metas, step = () => {}) {
+/** → a File. `step(i, n, title)` as it goes. `missing` gets the titles of the books whose file can't be had now: they are left out. */
+export async function makeBackup(metas, step = () => {}, missing = []) {
   const files = [];
   const books = [];
   const marks = {};
   const notes = {};
+  const maps = {};
   const names = new Set();
   for (const m of metas) {
-    const kept = await store.getMade(m.id);
+    const kept = await store.getMade(m.id).catch(() => null); // (Drive out of reach: the other books are kept all the same)
     const pdf = kept && kept.blob;
-    if (!pdf) continue;
+    if (!pdf) {
+      missing.push(m.title);
+      continue;
+    }
     const base = [m.author, m.title].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 110) || m.id;
     let name = base;
     for (let k = 2; names.has(name.toLowerCase()); k++) name = `${base} (${k})`;
@@ -46,6 +50,8 @@ export async function makeBackup(metas, step = () => {}) {
     if (its.size) marks[m.id] = [...its];
     const said = await notasDe(m.id);
     if (said.length) notes[m.id] = said;
+    const map = await mapaDe(m.id);
+    if (map) maps[m.id] = map;
   }
   const settings = {};
   for (let i = 0; i < localStorage.length; i++) {
@@ -53,7 +59,7 @@ export async function makeBackup(metas, step = () => {}) {
     if (k.startsWith('folio.') && !NOT_KEPT.test(k)) settings[k] = localStorage.getItem(k);
   }
   const made = new Date();
-  const json = new Blob([JSON.stringify({ folio: VERSION, made: made.toISOString(), books, marks, notes, shelves: loadShelves(), settings })], { type: 'application/json' });
+  const json = new Blob([JSON.stringify({ folio: VERSION, made: made.toISOString(), books, marks, notes, maps, shelves: loadShelves(), settings })], { type: 'application/json' });
   const out = await zip([{ name: 'library.json', blob: json }, ...files], (i) => step(i, files.length + 1, i ? files[i - 1].title : ''));
   const day = [made.getFullYear(), made.getMonth() + 1, made.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
   return new File([out], `Folio ${day}.zip`, { type: 'application/zip' });
@@ -99,6 +105,7 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
   for (const { file, made, ...was } of lib.books) {
     step(i++, lib.books.length, was.title);
     const marks = new Map((lib.marks || {})[was.id] || []);
+    const map = (lib.maps || {})[was.id];
     const mine = here.get(was.fingerprint) || metas.find((m) => m.id === was.id && m.size === was.size);
     if (mine) {
       const said = (lib.notes || {})[was.id] || []; // (before join: it counts the places of `was` anew)
@@ -106,6 +113,7 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
       const across = !!was.turned !== !!mine.turned && (was.turned || mine.turned); // (read from the other end here)
       for (const n of said) if (!have.has(n.id)) await porNota({ ...n, livro: mine.id, page: across ? across + 1 - n.page : n.page });
       if (await join(mine, was, marks, { pdf: parts.get(file), map: made && parts.get(made.map) })) res.marked.push(mine.id);
+      if (map && !across && mine.pages === was.pages && !(await mapaDe(mine.id))) await mudarMapa({ ...map, id: mine.id }); // (its pages are called the same here)
       res.joined++;
       continue;
     }
@@ -125,6 +133,7 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
     if (own) await store.putOwnCover(meta.id, new Blob([await own.arrayBuffer()], { type: 'image/jpeg' }), was.ownV);
     for (const [page, strokes] of marks) await store.putMarks(meta.id, page, strokes);
     for (const n of (lib.notes || {})[was.id] || []) await porNota({ ...n, livro: meta.id });
+    if (map) await mudarMapa({ ...map, id: meta.id });
     if (meta.fingerprint) here.set(meta.fingerprint, meta);
     res.added.push(meta);
   }
