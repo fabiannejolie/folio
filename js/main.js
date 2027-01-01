@@ -631,6 +631,7 @@ class App {
     if (patch.group) {
       this.group = patch.group;
       setPref('group', this.group);
+      if (['subject', 'period', 'series'].includes(patch.group)) this.learnFacts().then((any) => any && this.group === patch.group && this.relayout()).catch((e) => console.warn('facts', e));
     }
     if (patch.order) {
       if (patch.order === 'manual' && this.sort !== 'manual' && !this.metas.some((m) => m.order != null)) {

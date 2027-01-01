@@ -5,7 +5,7 @@
 import { tr } from './i18n.js';
 import { newShelfId } from './arrange.js';
 import { moved } from './doings.js';
-import { learn, subjectOf } from './facts.js';
+import { FACTS, learn, subjectOf, unasked, upright } from './facts.js';
 import { bare } from './places.js';
 import { placeFor, witnesses } from './sorting.js';
 import { putBooks } from './store.js';
@@ -73,14 +73,38 @@ export class PutAway {
     if (!this.reader.isOpen) this.relayout();
   }
 
-  /** These have just come. What is sure goes to its place, if you want it so. */
+  /** These have just come. What can be known of them is looked up; and what is sure goes to its place, if you want it so. */
   async settleNew(ids) {
     const mine = () => this.metas.filter((m) => ids.includes(m.id));
     if (!this.shelves.length) return;
+    await this.learnFacts(mine()).catch((e) => console.warn('facts', e));
     this.findPlaces();
     const sure = this.byItself ? mine().filter((m) => this.tips.get(m.id)?.sure) : [];
     if (sure.length) await this.putAway(sure);
     else if (mine().some((m) => this.tips.has(m.id)) && !this.reader.isOpen) this.relayout();
+  }
+
+  /** What Folio's own lists know of these books (all that haven't been asked about yet). → was anything learnt? */
+  async learnFacts(metas = this.metas) {
+    const some = metas.filter(unasked);
+    if (!some.length) return false;
+    const { forget, know } = await import('./find/ask.js');
+    const known = await know(some.map(({ source, title, author }) => ({ source, title, author: upright(author) })));
+    clearTimeout(this.listsT);
+    this.listsT = setTimeout(forget, 20e3); // (they take room)
+    if (!known) return false;
+    let any = false;
+    const all = [];
+    some.forEach((was, i) => {
+      const m = this.metas.find((x) => x.id === was.id);
+      if (!m) return; // (removed while the lists were asked)
+      const k = known[i];
+      if (k) any = learn(m, { sub: k.sub, era: k.era, ...(k.sure ? { lang: k.lang } : {}) }, k.sure ? 'library' : 'lists') || any;
+      m.facts = { ...(m.facts || {}), asked: FACTS };
+      all.push(m);
+    });
+    await putBooks(all);
+    return any;
   }
 
   /** You say so yourself: its series, its subject. */

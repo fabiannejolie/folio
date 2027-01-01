@@ -12,6 +12,7 @@ import { person, people } from './find/names.js';
 import { mainOf } from './find/subjects.js';
 import { fold } from './find/words.js';
 
+export const FACTS = 1; // (looked up anew when more can be known)
 const TRUST = { you: 4, library: 3, file: 2, lists: 1 };
 
 /** One more thing known: { series: [name, number], sub, era, lang }, from: who says so. What is known better stays. → has anything changed? */
@@ -93,6 +94,9 @@ export function seriesOf(metas) {
 /** The kind of book it is, as the lists have them (js/find/subjects.js). */
 export const subjectOf = (m) => mainOf(m.facts?.sub);
 export const eraOf = (m) => m.facts?.era || null;
+
+/** Is there more to be known about it from the lists? */
+export const unasked = (m) => (m.facts?.asked || 0) < FACTS;
 
 /** What a file says it is about (“Philosophy, Ancient”), as the kinds of books in the lists: letters, or ''. */
 const KINDS = [['h', /philosoph|ethic|metaphys|logic\b/i], ['r', /religio|theolog|bible|christian|islam|buddh|juda/i], ['c', /crime|mystery|detective|krimi/i], ['f', /science fiction|fantasy/i], ['p', /poetry|poems|lyrik|gedichte|poésie/i], ['d', /drama|plays|theat(?:er|re)|tragöd|comed(?:y|ies)/i], ['g', /mythology|folklore|fairy tales|legends|märchen/i], ['k', /juvenile|children/i], ['n', /fiction|novel|roman(?:e|s)?\b/i], ['s', /short stories|erzählungen/i], ['b', /biograph|memoir/i], ['i', /histor|geschichte/i], ['m', /medic|psycholog|health/i], ['x', /scien|mathemat|physics|biolog|chemi|astronom|informat|computer/i], ['v', /\bart\b|architect|painting/i], ['q', /music/i], ['t', /travel|reise/i], ['w', /politic|econom|sociolog|\blaw\b|education/i], ['j', /language|linguist|dictionar|grammar/i], ['z', /technolog|engineering|cook|craft|sport/i], ['e', /essays?|letters|speeches/i]];

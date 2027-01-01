@@ -5,7 +5,7 @@ import { GROUPS, ORDERS } from './arrange.js';
 import { $, choose, esc, typing } from './ui-common.js';
 
 // o desenho de cada maneira de arrumar
-const FIGURA_DE = { none: 'solto', author: 'pena', letter: 'type', status: 'flag', shelves: 'shelf', added: 'pacote', recent: 'clock', title: 'titulo', colour: 'tintas', size: 'regua', progress: 'ampulheta', marked: 'mark', manual: 'mao' };
+const FIGURA_DE = { none: 'solto', author: 'pena', series: 'index', subject: 'mapa', period: 'ampulheta', letter: 'type', status: 'flag', shelves: 'shelf', added: 'pacote', recent: 'clock', title: 'titulo', colour: 'tintas', size: 'regua', progress: 'ampulheta', marked: 'mark', manual: 'mao' };
 
 export class ShelfUI {
   initShelf() {

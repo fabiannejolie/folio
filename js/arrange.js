@@ -5,6 +5,7 @@
 //          'series'  sections by series, in their order; what belongs to none comes last
 //          'subject' a shelf for each kind of book, its authors the sections (what a book is about: facts.js)
 //          'period'  a shelf for each period, its authors the sections
+//          'period'  a shelf for each period, its authors the sections
 //          'letter'  sections by the title's first letter
 //          'status'  reading now · not started · finished
 //          'shelves' your own shelves, stacked as a bookcase (one shelf per book); before them the new books that have no place yet
@@ -30,6 +31,7 @@ export const GROUPS = [
   { key: 'author', label: tr('Author'), title: tr('BY AUTHOR') },
   { key: 'series', label: tr('Series'), title: tr('BY SERIES') },
   { key: 'subject', label: tr('Subject'), title: tr('BY SUBJECT') },
+  { key: 'period', label: tr('Period'), title: tr('BY PERIOD') },
   { key: 'letter', label: tr('Letter'), title: 'A–Z' },
   { key: 'status', label: tr('Status'), title: tr('BY STATUS') },
   { key: 'shelves', label: tr('My shelves'), title: tr('MY SHELVES') },
