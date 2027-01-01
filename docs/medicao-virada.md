@@ -26,3 +26,18 @@ Só no app. Mesmo livro e roteiro, alternando sem (A) e com (B), duas rodadas.
 | Deitado | 29–31 | 59–64 | 33 → 11 ms | 45–67 → 22–39 ms |
 
 Parada, a página volta a 1320×2112. Restam picos de 78–101 ms, não investigados. Livros escaneados não medidos.
+
+## No site: só onde o aparelho não acompanha (`slowTurn`, `js/native.js`)
+
+O navegador mede a mediana de 12 quadros com folha em movimento. Acima de 25 ms, passa a desenhar a virada com metade da
+resolução (nunca menos de 0,75 por ponto de tela), e só continua assim se a mediana cair pelo menos 20 %.
+
+Computador, Edge, janela de 1576×808 com 2 pixels por ponto, 3 viradas por medida, 2 rodadas alternadas:
+
+| Situação | Sem | Com |
+|---|---|---|
+| Placa de vídeo do computador | 60 quadros/s | 60, sempre em resolução total |
+| Navegador limitado a 30 quadros/s | 30 | 30: tenta uma vez, não ajuda, volta à resolução total |
+| Aparelho lento simulado (cada quadro desenhado 10 vezes) | 22 | 43–44 |
+
+O aparelho lento é simulado; um celular fraco de verdade não foi medido.

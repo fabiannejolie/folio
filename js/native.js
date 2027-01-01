@@ -99,18 +99,35 @@ export async function estimate() {
   return { usage: est.usage, quota: est.usage + free };
 }
 
+const FRAMES = 12; // so many frames of moving leaves tell how fast this device is
+/** Would fewer pixels help here? Tried where a turn has under 40 frames a second, and kept if it then goes clearly faster. */
+function slowTurn(app, gap) {
+  const s = (app.turnPace ||= { gaps: [], less: false, before: 0, sure: false });
+  if (s.sure || s.gaps.push(gap) < FRAMES) return s.less;
+  const usual = s.gaps.sort((a, b) => a - b)[FRAMES >> 1]; // (the median: a single hitch is no slow device)
+  s.gaps = [];
+  if (s.less) {
+    s.sure = true;
+    s.less = usual < s.before * 0.8;
+  } else if (usual > 0.025) {
+    s.less = true;
+    s.before = usual;
+  }
+  return s.less;
+}
+
 /**
- * A turning leaf is drawn with half the pixels each way: the tablet's chip can't paint it at full size in time
- * (docs/medicao-virada.md). `app.ratio`: the screen's own. A moment after the leaf rests, the page is sharp again.
+ * A turning leaf is drawn with half the pixels each way where the chip can't paint it at full size in time: always in the
+ * app, for the tablet's (docs/medicao-virada.md), in a browser if it proves slow. `app.ratio`: the screen's own. A moment
+ * after the leaf rests, the page is sharp again. gap: seconds since the last frame.
  */
-export function turnPixels(app, dt) {
-  if (!isApp()) return;
+export function turnPixels(app, dt, gap) {
   const r = app.reader;
   const glass = app.magnifier.enabled;
   const moving = !glass && r.isOpen && !!(r.flights.length || r.lifted || r.fan);
   app.still = moving ? 0 : (app.still || 0) + dt;
   if (!moving && !glass && app.still < 0.15) return;
-  const ratio = moving ? app.ratio / 2 : app.ratio;
+  const ratio = moving && (isApp() || slowTurn(app, gap)) ? Math.min(app.ratio, Math.max(0.75, app.ratio / 2)) : app.ratio;
   if (app.renderer.getPixelRatio() === ratio) return;
   app.renderer.setPixelRatio(ratio);
   app.renderer.setSize(app.width, app.height, false); // (which clears it: a frame must follow)

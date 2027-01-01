@@ -116,13 +116,10 @@ test('in the app a moving leaf is drawn with half the pixels each way, full agai
     reader: { isOpen: true, flights: [], lifted: null, fan: null },
     renderer: { getPixelRatio: () => ratio, setPixelRatio: (r) => (ratio = r), setSize: () => sizes++ },
   };
-  const step = (dt) => (turnPixels(app, dt), ratio);
+  const step = (dt) => (turnPixels(app, dt, dt), ratio);
 
-  globalThis.window = {};
+  globalThis.window = { Capacitor: { isNativePlatform: () => true } };
   app.reader.flights = [{}];
-  assert.equal(step(0.016), 1.5); // a browser is left as it was
-
-  window.Capacitor = { isNativePlatform: () => true };
   assert.equal(step(0.016), 0.75);
   assert.ok(app.dirty > 0 && app.stage.stale);
   app.reader.flights = [];
@@ -136,4 +133,42 @@ test('in the app a moving leaf is drawn with half the pixels each way, full agai
   }
   app.magnifier.enabled = true;
   assert.equal(step(0.2), 1.5); // the reading glass looks at the sharp page
+});
+
+/** A browser in which a frame takes gap(ratio) seconds. turn(n): n frames of a moving leaf, then a rest. → the figures it was drawn with */
+function browser(gap, own = 2) {
+  globalThis.window = {};
+  let ratio = own;
+  const app = {
+    ratio: own, width: 800, height: 1200, dirty: 0, stage: {}, magnifier: { enabled: false }, reader: { isOpen: true, flights: [] },
+    renderer: { getPixelRatio: () => ratio, setPixelRatio: (r) => (ratio = r), setSize() {} },
+  };
+  const step = (i) => { const g = gap(ratio, i); turnPixels(app, Math.min(0.05, g), g); return ratio; };
+  return (n) => {
+    app.reader.flights = [{}];
+    const seen = Array.from({ length: n }, (_, i) => step(i));
+    app.reader.flights = [];
+    for (let i = 0; i < 20; i++) step(i);
+    assert.equal(ratio, own, 'at rest the page is sharp');
+    return [...new Set(seen)];
+  };
+}
+
+test('in a browser that keeps up, a turn is never drawn with less, whatever holds up a frame now and then', () => {
+  const turn = browser((r, i) => (i % 4 ? 0.0167 : 0.2));
+  for (let k = 0; k < 10; k++) assert.deepEqual(turn(40), [2]);
+});
+
+test('in a browser that does not, turns are drawn with fewer pixels from then on', () => {
+  const turn = browser((r) => 0.012 * r * r);
+  assert.deepEqual(turn(40), [2, 1]);
+  for (let k = 0; k < 5; k++) assert.deepEqual(turn(40), [1]);
+  assert.deepEqual(browser((r) => 0.04 * r * r, 1)(40), [1, 0.75]); // (coarser than that it would show)
+  assert.deepEqual(browser(() => 0.04, 0.5)(40), [0.5]);
+});
+
+test('where fewer pixels do not make it faster, the leaf stays sharp', () => {
+  const turn = browser(() => 0.0333); // (saving the battery, a browser may draw 30 a second and no more)
+  assert.deepEqual(turn(60), [2, 1]);
+  for (let k = 0; k < 5; k++) assert.deepEqual(turn(40), [2]);
 });
