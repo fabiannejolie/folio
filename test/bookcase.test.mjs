@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.document = { documentElement: {}, createElement: () => ({ getContext: () => ({}) }) }; // (enough of a page for the modules to load)
+globalThis.matchMedia = () => ({ matches: false });
 await import('../js/table.js'); // (first, as in main.js: the modules lean on one another)
 const { Bookcase } = await import('../js/bookcase.js');
 const { flameC } = (await import('../js/roomlight.js')).roomLight;
@@ -91,7 +92,7 @@ function passes(t) {
   const seen = Object.fromEntries(['wall', 'titles', 'lamps', 'books', 'case', 'bar'].map((n) => [n, { visible: true }]));
   const out = [];
   const pass = () => out.push([Object.keys(seen).filter((n) => seen[n].visible).join(), +flameC.value[0].x.toFixed(2)]);
-  Object.assign(b, { t, group: {}, fliers: [], H: 100, frame: { half: 40 }, cases: [{ group: seen.case, body: new THREE.Object3D(), f: 1, units: new Map() }], layer: pass });
+  Object.assign(b, { t, group: {}, fliers: [], made: { lamp: { y: 0, z: 0, half: 1 } }, inFront: { children: [] }, view: () => ({}), focused: (c, renderer, cam, direct) => direct(), H: 100, frame: { half: 40 }, cases: [{ group: seen.case, body: new THREE.Object3D(), f: 1, units: new Map() }], layer: pass });
   Object.assign(b.app, { haze: { size() {} }, palette: { bg: {} }, lighting: { slots: [{ id: 'oil', placed: true, color: {} }] }, stage: { mesh: seen.wall }, titles: { group: seen.titles }, lamps: { group: seen.lamps }, shelf: { group: seen.books }, mesa: { grupo: seen.bar } });
   flameC.value[0].set(1, 1, 1);
   b.draw({ getDrawingBufferSize: (v) => v.set(1, 1), clearDepth() {}, render: pass }, {});

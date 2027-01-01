@@ -62,6 +62,7 @@ uniform vec4 boxB[${MAX}]; // half its width and depth (a round thing: its radiu
 uniform vec3 boxC[${MAX}]; // its colour
 uniform int boxes;
 uniform int luzes; // sempre 4: de um laço com fim fixo o Windows faz uma cópia de covers() por volta, e compila cada uma por segundos
+uniform float open; // 1: what is behind them may come to be seen (they lean)
 
 vec2 into(vec4 a, vec2 d) { return vec2(d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z); }
 // The sky over a spot on the ground (or, on a wall, all it faces), cut into sixteen slices round it. Of each slice a box
@@ -186,7 +187,7 @@ bool behind(vec3 v) {
 }
 void main() {
   vec3 v = view();
-  if (behind(v)) {
+  if (open < 0.5 && behind(v)) {
     outShare = vec4(0.5, 0.0, 0.0, 0.0);
     outMirror = vec4(0.0);
     return;
@@ -331,6 +332,7 @@ export class Stage {
       boxC: { value: Array.from({ length: MAX }, () => new THREE.Vector3()) },
       boxes: { value: 0 },
       luzes: { value: 4 },
+      open: { value: 0 },
       tShare: { value: this.fine.textures[0] },
       tMirror: { value: this.fine.textures[1] },
       levels: { value: new THREE.Vector3(1, 1, 1) },
@@ -430,9 +432,10 @@ void main() {
     this.stale = true;
   }
 
-  /** The books: [{ x, z, yaw, w, t (half its width and thickness; -1: it's round), y0, y1, color }] in the room's units. */
-  lay(books) {
+  /** The books: [{ x, z, yaw, w, t (half its width and thickness; -1: it's round), y0, y1, color }] in the room's units. open: the wall behind them is lit, too: they don't stand just so. */
+  lay(books, open = false) {
     const u = this.uniforms;
+    u.open.value = open ? 1 : 0;
     const n = Math.min(MAX, books.length);
     for (let i = 0; i < n; i++) {
       const b = books[i];

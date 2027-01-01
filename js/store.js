@@ -6,7 +6,8 @@
 //   files  { id, blob, src?, srcName?, map? } — the PDF; for a book made here (textbook.js) also the text or EPUB it was made
 //            from, and where each line of it went
 //   covers { id, blob }                 — JPEG of page 1, rendered once at import; under "<id>|own" a picture you chose yourself,
-//            with which one it is (v; the book's own ownV says which one it should be)
+//            with which one it is (v; the book's own ownV says which one it should be); under "|<name>" { id, note }:
+//            something small to be kept safely (your shelves)
 //   marks  { key:"<id>|<page>", bookId, page, strokes[] }
 
 import { clear as clearPages, drop } from './pagestore.js';
@@ -234,6 +235,15 @@ export async function turnBook(book, marks) {
 
 export function getCover(id) {
   return tx(['covers'], 'readonly', (t) => reqP(t.objectStore('covers').get(id))).then((r) => r && r.blob);
+}
+
+/** Something small, kept at once: what is only in localStorage may be lost when the app is closed a moment later. */
+export function putNote(name, note) {
+  return tx(['covers'], 'readwrite', (t) => void t.objectStore('covers').put({ id: `|${name}`, note }));
+}
+export async function getNote(name) {
+  const r = await tx(['covers'], 'readonly', (t) => reqP(t.objectStore('covers').get(`|${name}`)));
+  return r ? r.note : null;
 }
 
 /** The picture you put on a book yourself. */

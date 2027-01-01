@@ -44,7 +44,7 @@ const keyOf = (meta) => hash(meta.fingerprint || meta.id);
 const jsonOf = (x) => new Blob([JSON.stringify(x)], { type: 'application/json' });
 
 /** What a book is added with on another device; what has an entry of its own, or is this device's own business, is not in it. */
-const OWN = new Set(['id', 'title', 'author', 'look', 'own', 'order', 'addedAt', 'shelf', 'shelfName', 'section', 'spread', 'side', 'near', 'back', 'bookmarks', 'flagNames', 'openedAt', 'from', 'paper', 'turns', 'handled', 'ownV']);
+const OWN = new Set(['id', 'title', 'author', 'look', 'own', 'order', 'addedAt', 'shelf', 'shelfName', 'section', 'spread', 'side', 'near', 'back', 'bookmarks', 'flagNames', 'openedAt', 'from', 'paper', 'turns', 'handled', 'ownV', 'fresh']);
 const madeOf = (meta) => {
   if (meta.turned) flip((meta = { ...meta })); // (as the PDF is; which way it is read has an entry of its own)
   return { ...Object.fromEntries(Object.entries(meta).filter(([k]) => !OWN.has(k))), fingerprint: meta.fingerprint || meta.id };
@@ -284,8 +284,8 @@ export class Sync {
     }
     const snap = Object.fromEntries(list.map((s, i) => [`s:${s.id}`, [s.name, i]]));
     const state = rec ? merge(heard.st, stamp(rec.state, snap, Math.max(Date.now(), clock(heard.st) + 1))) : stamp(heard.st, snap, Date.now(), true);
-    const now = Object.entries(state.e).filter(([, [, v]]) => v).sort(([a, [, x]], [b, [, y]]) => x[1] - y[1] || (a < b ? -1 : 1)).map(([k, [, [name]]]) => ({ id: k.slice(2), name }));
-    if (!equal(now, was.map(({ id, name }) => ({ id, name })))) {
+    const now = Object.entries(state.e).filter(([, [, v]]) => v).sort(([a, [, x]], [b, [, y]]) => x[1] - y[1] || (a < b ? -1 : 1)).map(([k, [, [name]]]) => ({ ...was.find((s) => s.id === k.slice(2)), id: k.slice(2), name })); // (its empty folders and the names it had stay on this device)
+    if (!equal(now, was)) {
       saveShelves(now);
       app.shelves = now;
       this.touched = true;

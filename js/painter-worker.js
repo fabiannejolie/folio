@@ -17,19 +17,30 @@ class Filters {
 }
 const ownerDocument = { fonts: self.fonts, createElement: () => makeCanvas(1, 1) };
 
+async function unpacked(blob) {
+  const img = await createImageBitmap(blob);
+  const canvas = makeCanvas(img.width, img.height);
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0);
+  img.close();
+  return canvas;
+}
+
 const jobs = {
   async open({ file, turned, escan }) {
     doc = await openBookPdf(file, { turned, escan }, { ownerDocument, worker: ownWorker(), FilterFactory: Filters, useWorkerFetch: true });
     return [{}];
   },
 
-  /** sample: also what the page says about its book; right: it lies on the right; thumb: how high a small picture; keep: … and one of it as it is */
-  async page({ n, W, H, press, part, sample, right, thumb, heavy }, id) {
+  /**
+   * sample: also what the page says about its book; right: it lies on the right; thumb: how high a small picture; keep: … and one of it as it is.
+   * kept: its picture from another time (pagestore.js), only to be unpacked
+   */
+  async page({ n, W, H, press, part, sample, right, thumb, heavy, kept }, id) {
     const t = performance.now();
-    filtered = false;
-    const canvas = await renderPageToCanvas(doc, n, W, H, { press, part });
-    if (filtered || !canvas) return [{ filtered: true }];
-    if (part) ({ width: W, height: H } = canvas);
+    if (!kept) filtered = false; // (unpacking goes on beside the painting of another page)
+    const canvas = kept ? await unpacked(kept) : await renderPageToCanvas(doc, n, W, H, { press, part });
+    if (!canvas || (filtered && !kept)) return [{ filtered: true }];
+    if (part || kept) ({ width: W, height: H } = canvas);
     const { data } = canvas.getContext('2d').getImageData(0, 0, W, H);
     const took = performance.now() - t;
     const out = { width: W, height: H, data, typed: canvas.typed, words: canvas.words, native: canvas.native, piece: canvas.piece, took };

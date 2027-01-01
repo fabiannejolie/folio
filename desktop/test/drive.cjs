@@ -70,7 +70,7 @@ async function start(app, ...files) {
   const { page, close } = await open(app, ...files);
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('pageerror', (e) => errors.push(e.stack || String(e))); // (and where it was)
   await until('the shelf', () => page.evaluate(() => !!folio.lastRenderT));
   await page.evaluate(() => void (folio.timeScale = 4)); // (movements go by the frame, and there are few of those here)
   const frames = await page.evaluate(() => new Promise((done) => {

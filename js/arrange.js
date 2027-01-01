@@ -2,9 +2,13 @@
 //
 //   group  'none'    one shelf
 //          'author'  sections by author's surname; authors with a single book share their letter's section
+//          'series'  sections by series, in their order; what belongs to none comes last
+//          'subject' a shelf for each kind of book, its authors the sections (what a book is about: facts.js)
+//          'period'  a shelf for each period, its authors the sections
 //          'letter'  sections by the title's first letter
 //          'status'  reading now · not started · finished
-//          'shelves' your own shelves, stacked as a bookcase (one shelf per book)
+//          'shelves' your own shelves, stacked as a bookcase (one shelf per book); before them the new books that have no place yet
+//          (all but the last are ways of looking: nothing is moved by them)
 //   order  'added' · 'recent' · 'title' · 'author' · 'colour' · 'size' · 'progress' · 'marked' · 'manual'
 //
 // The first four give one row with sections (labels on the shelf's edge); 'shelves' gives a bookcase, a row
@@ -15,12 +19,17 @@
 
 import { tr } from './i18n.js';
 import { anotar } from './acervo.js';
+import { eraOf, seriesOf, subjectOf } from './facts.js';
+import { ERAS, SUBJECTS } from './find/subjects.js';
 import { readTo } from './leaves.js';
+import { getNote, putNote } from './store.js';
 import { hexToRgb } from './textures.js';
 
 export const GROUPS = [
   { key: 'none', label: tr('None'), title: tr('FULL LIBRARY') },
   { key: 'author', label: tr('Author'), title: tr('BY AUTHOR') },
+  { key: 'series', label: tr('Series'), title: tr('BY SERIES') },
+  { key: 'subject', label: tr('Subject'), title: tr('BY SUBJECT') },
   { key: 'letter', label: tr('Letter'), title: 'A–Z' },
   { key: 'status', label: tr('Status'), title: tr('BY STATUS') },
   { key: 'shelves', label: tr('My shelves'), title: tr('MY SHELVES') },
@@ -140,6 +149,7 @@ export function sortBooks(list, order, reverse = false, marks = new Map()) {
 
 // ------------------------------------------------------------------ your shelves
 const SHELVES_KEY = 'folio.shelves';
+const SHELVES_AT = 'folio.shelves.at'; // when they were saved
 export function loadShelves() {
   try {
     const v = JSON.parse(localStorage.getItem(SHELVES_KEY) || '[]');
@@ -151,10 +161,22 @@ export function loadShelves() {
 export function saveShelves(list, fromAfar = false) {
   try {
     localStorage.setItem(SHELVES_KEY, JSON.stringify(list));
+    localStorage.setItem(SHELVES_AT, Date.now());
     globalThis.dispatchEvent?.(new Event('folio:saved'));
     if (!fromAfar) anotar('ajuste', 'estantes');
   } catch {
     /* not remembered */
+  }
+  // (a browser writes that down when it finds the time; a shelf made just before it is closed would be gone)
+  putNote('shelves', { at: Date.now(), list }).catch(() => {});
+}
+/** The shelves as they were saved last, wherever that was. */
+export async function latestShelves(list) {
+  try {
+    const kept = await getNote('shelves');
+    return kept && kept.at > +(localStorage.getItem(SHELVES_AT) || 0) + 50 && Array.isArray(kept.list) ? kept.list : list;
+  } catch {
+    return list;
   }
 }
 /** Shelves named on books but missing from the list (storage cleared, say) come back, at the end. */
@@ -182,11 +204,42 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
   const sort = (list) => sortBooks(list, order, reverse, marks);
   if (group === 'shelves') {
     const rows = shelves.map((s) => shelfRow(s, metas.filter((m) => m.shelf === s.id), sort));
-    const loose = metas.filter((m) => !m.shelf || !shelves.some((s) => s.id === m.shelf));
+    const all = metas.filter((m) => !m.shelf || !shelves.some((s) => s.id === m.shelf));
+    // (new ones stand by themselves until they have a place)
+    const news = shelves.length ? all.filter((m) => m.fresh) : [];
+    const loose = all.filter((m) => !news.includes(m));
+    if (news.length) rows.unshift({ key: 'shelf:new', shelfId: null, label: tr('New'), metas: sort(news) });
     if (loose.length || !rows.length) rows.push({ key: 'shelf:none', shelfId: null, label: shelves.length ? tr('Not on a shelf') : tr('All books'), metas: sort(loose) });
     return { mode: 'case', rows };
   }
   if (group === 'none') return { mode: 'row', rows: [{ key: 'all', label: '', metas: sort(metas), sections: null }] };
+
+  if (group === 'subject' || group === 'period') {
+    const [names, of] = group === 'subject' ? [SUBJECTS, subjectOf] : [ERAS, eraOf];
+    const its = new Map();
+    for (const m of metas) {
+      const k = of(m);
+      const key = k && names[k] ? k : '';
+      (its.get(key) || its.set(key, []).get(key)).push(m);
+    }
+    const at = Object.keys(names);
+    const by = group === 'subject' ? (a, b) => collator.compare(tr(names[a]), tr(names[b])) : (a, b) => at.indexOf(a) - at.indexOf(b);
+    const series = seriesOf(metas);
+    const rows = [...its.keys()].sort((a, b) => (!a) - (!b) || by(a, b)).map((k) => ({ key: `${group}:${k}`, shelfId: null, label: k ? tr(names[k]) : tr('Others'), ...sectioned(authorsOf(its.get(k), true), (list) => inSeries(sort(list), series)) }));
+    return { mode: 'case', rows };
+  }
+  if (group === 'series') {
+    const series = seriesOf(metas);
+    const its = new Map();
+    for (const m of metas) {
+      const s = series.get(m.id);
+      const key = s ? s.key : '';
+      if (!its.has(key)) its.set(key, { label: s ? s.name : tr('No series'), sortKey: s ? titleKey(s.name) : '￿', metas: [] });
+      its.get(key).metas.push(m);
+    }
+    const list = [...its.values()].sort((a, b) => collator.compare(a.sortKey, b.sortKey));
+    return { mode: 'row', rows: [{ key: 'all', label: '', ...sectioned(list, (x) => inSeries(sort(x), series)) }] };
+  }
 
   // grouped: [label, sortKey, metas]
   const groups = new Map();
@@ -205,36 +258,61 @@ export function layout(metas, { group = 'none', order = 'added', reverse = false
       const L = /\p{L}/u.test(c) ? c.normalize('NFD').charAt(0) : '#';
       add(L, L, L === '#' ? '￿' : L, m);
     }
-  } else {
-    // authors with two or more books get a section; the rest share their letter's
-    const byAuthor = new Map();
-    for (const m of metas) {
-      const n = authorName(m.author);
-      // the same person written two ways ("G. W. F. Hegel", "Georg Wilhelm Friedrich Hegel"): surname + initial
-      const k = n ? `${n.surname.toLowerCase()}|${n.full.charAt(0).toLowerCase()}` : '';
-      if (!byAuthor.has(k)) byAuthor.set(k, { n, metas: [] });
-      byAuthor.get(k).metas.push(m);
-    }
-    for (const { n, metas: ms } of byAuthor.values()) {
-      if (!n) {
-        for (const m of ms) add('?', tr('No author'), '￿', m);
-        continue;
-      }
-      const L = n.surname.charAt(0).toUpperCase().normalize('NFD').charAt(0);
-      if (ms.length >= 2) for (const m of ms) add(`a:${n.surname.toLowerCase()}|${n.full.charAt(0).toLowerCase()}`, n.display, `${L} 1 ${n.surname} ${n.full}`, m);
-      else add(`l:${L}`, L, `${L} 0`, ms[0]);
-    }
-  }
-  const sorted = [...groups.values()].sort((a, b) => collator.compare(a.sortKey, b.sortKey));
-  const out = [];
+  } else for (const g of authorsOf(metas)) groups.set(g.key, g);
+  // (inside an author's or letter's section, author order means by surname, then title)
+  return { mode: 'row', rows: [{ key: 'all', label: '', ...sectioned([...groups.values()].sort((a, b) => collator.compare(a.sortKey, b.sortKey)), sort) }] };
+}
+
+/** Groups of books one after the other: { metas, sections }. */
+function sectioned(groups, sort) {
+  const metas = [];
   const sections = [];
-  for (const g of sorted) {
-    // inside an author's or letter's section, author order means by surname, then title
-    const inner = sortBooks(g.metas, order, reverse, marks);
-    sections.push({ label: g.label, from: out.length, to: out.length + inner.length });
-    out.push(...inner);
+  for (const g of groups) {
+    const inner = sort(g.metas);
+    sections.push({ label: g.label, from: metas.length, to: metas.length + inner.length });
+    metas.push(...inner);
   }
-  return { mode: 'row', rows: [{ key: 'all', label: '', metas: out, sections }] };
+  return { metas, sections };
+}
+
+/** Authors with two or more books get a section; the rest share their letter's (named: one that is alone there has his name on it). → [{ key, label, sortKey, metas }], in order */
+function authorsOf(metas, named = false) {
+  const groups = new Map();
+  const add = (key, label, sortKey, m) => (groups.get(key) || groups.set(key, { key, label, sortKey, metas: [] }).get(key)).metas.push(m);
+  const byAuthor = new Map();
+  for (const m of metas) {
+    const n = authorName(m.author);
+    // the same person written two ways ("G. W. F. Hegel", "Georg Wilhelm Friedrich Hegel"): surname + initial
+    const k = n ? `${n.surname.toLowerCase()}|${n.full.charAt(0).toLowerCase()}` : '';
+    if (!byAuthor.has(k)) byAuthor.set(k, { n, metas: [] });
+    byAuthor.get(k).metas.push(m);
+  }
+  for (const { n, metas: ms } of byAuthor.values()) {
+    if (!n) {
+      for (const m of ms) add('?', tr('No author'), '￿', m);
+      continue;
+    }
+    const L = n.surname.charAt(0).toUpperCase().normalize('NFD').charAt(0);
+    if (ms.length >= 2) for (const m of ms) add(`a:${n.surname.toLowerCase()}|${n.full.charAt(0).toLowerCase()}`, n.display, `${L} 1 ${n.surname} ${n.full}`, m);
+    else add(`l:${L}`, L, `${L} 0`, ms[0]);
+  }
+  if (named) for (const g of groups.values()) if (g.key.startsWith('l:') && g.metas.length === 1) g.label = authorName(g.metas[0].author).display;
+  return [...groups.values()].sort((a, b) => collator.compare(a.sortKey, b.sortKey));
+}
+
+/** The volumes of a series side by side and in their order, where the first of them would stand. */
+function inSeries(list, series) {
+  const out = [];
+  const done = new Set();
+  for (const m of list) {
+    const s = series.get(m.id);
+    if (!s) out.push(m);
+    else if (!done.has(s.key)) {
+      done.add(s.key);
+      out.push(...list.filter((x) => series.get(x.id)?.key === s.key).sort((a, b) => (series.get(a.id).no ?? 1e4) - (series.get(b.id).no ?? 1e4) || collator.compare(titleKey(a.title), titleKey(b.title))));
+    }
+  }
+  return out;
 }
 
 /**

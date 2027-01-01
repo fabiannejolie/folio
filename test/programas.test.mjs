@@ -69,7 +69,7 @@ test('what is seen out of focus or under the magnifier is drawn by the programs 
     renderer.compile(haze.flat, haze.eye);
   }
   assert.equal(context.programs, 3);
-  assert.deepEqual(haze.rt.map((t) => t.texture.internalFormat), ['RGBA8', 'RGBA8']); // (the colours are converted already: not once more on the way in)
+  assert.deepEqual(haze.rt.map((t) => t.texture.internalFormat), ['RGBA8', 'RGBA8', 'RGBA8']); // (the colours are converted already: not once more on the way in)
 });
 
 /** A renderer whose programs are never ready. what is asked for: a list of programs. */

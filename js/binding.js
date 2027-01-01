@@ -63,7 +63,7 @@ export async function loadBindings(renderer, ready) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   quad.frustumCulled = false;
   await Promise.all(
-    Object.entries(BINDINGS).map(async ([k, B]) => {
+    Object.entries(BINDINGS).filter(([, B]) => !B.wrap).map(async ([k, B]) => {
       const src = await new THREE.TextureLoader().loadAsync(`assets/bindings/${k}.webp`).catch(() => null);
       if (!src) return; // (they stay smooth)
       src.minFilter = src.magFilter = THREE.NearestFilter;

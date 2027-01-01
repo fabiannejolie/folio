@@ -44,6 +44,8 @@ export const ICON = {
   redo: svg('<path d="M15.6 4.8l4 4.1-4 4.1M19.2 8.9H9.8a5.2 5.2 0 0 0 0 10.4h3.4"/>'),
   fora: svg('<path d="M13.6 4.6h5.8v5.8M19 5l-8.2 8.2M17 13.6v4.2a1.6 1.6 0 0 1-1.6 1.6H6.2a1.6 1.6 0 0 1-1.6-1.6V8.6A1.6 1.6 0 0 1 6.2 7h4.2"/>'),
   undo: svg('<path d="M8.4 4.8 4.4 8.9l4 4.1M4.8 8.9h9.4a5.2 5.2 0 0 1 0 10.4h-3.4"/>'),
+  // (the bookcase as it is, taken on)
+  keepit: svg('<path d="M4.4 20.2V3.8h15.2v7.4M4.4 9.3h15.2M4.4 14.8h6.8M4.4 20.2h6.8M7.4 9.1V6.3M9.9 9.1V5.9"/><path d="M13.8 17.6l2.6 2.7 5-5.8"/>'),
   lines: svg('<path d="M4 6.2h16M4 18h16"/><path d="M4.6 12.1h11.6" stroke-width="5" opacity=".45"/><path d="M4 12.1h16"/>'),
   type: svg('<path d="M2.8 18.4 7.9 5.4l5.1 13M4.6 14h6.6"/><circle cx="17.3" cy="15.2" r="3.2"/><path d="M20.5 11.8v6.6"/>'),
   write: svg('<path d="M5 7V4.8h14V7M12 4.8v14.4M9.2 19.2h5.6"/>'),

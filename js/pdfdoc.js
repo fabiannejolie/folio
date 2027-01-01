@@ -11,9 +11,11 @@ const base = new URL('../vendor/pdfjs/', import.meta.url).href;
 pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
 
 // Chromium paints every canvas on the graphics chip, in the same queue as the book: a page being painted there holds up the
-// page being turned, for a third of a second at times. So there, and in Firefox, the pages to come are painted by the
-// processor, in a worker (painter.js), and go over to the chip bit by bit (pagetex.js). Safari has a queue for each.
-export const PAINTS_ITSELF = /(Chrome|Firefox)\//.test(navigator.userAgent);
+// page being turned, for a third of a second at times. Safari paints it in its own time, and whoever asks for it before it is
+// done waits, up to a second (measured on an iPad). So the pages to come are painted by the processor, in a worker
+// (painter.js), and go over to the chip bit by bit (pagetex.js); where a browser can't do that, here, as it always was.
+export const PAINTS_ITSELF = typeof OffscreenCanvas !== 'undefined';
+const KEEPS_FILES = /(Chrome|Firefox)\//.test(navigator.userAgent); // (openPdf: read in pieces)
 const IN_WORKER = typeof document === 'undefined';
 
 const DOC_OPTS = {
@@ -42,7 +44,7 @@ function pieces(file) {
 export async function openPdf(bytes, escan = null, more = {}) {
   if (bytes instanceof Blob) {
     // (not in Safari, which may lose a kept file while the page sleeps; nor a damaged one, whose index pdf.js would look for all through it)
-    if (bytes.size > IN_PIECES && PAINTS_ITSELF && (await bytes.slice(-2048).text()).includes('startxref')) {
+    if (bytes.size > IN_PIECES && KEEPS_FILES && (await bytes.slice(-2048).text()).includes('startxref')) {
       const { range, broken } = pieces(bytes);
       return comoLivro(await Promise.race([pdfjsLib.getDocument({ range, disableStream: true, ...DOC_OPTS, ...more }).promise, broken]), escan);
     }
@@ -86,9 +88,11 @@ export function mended(s) {
 export async function readMeta(doc, fileName) {
   let title = '';
   let author = '';
+  let about = null; // what it says of itself besides
   try {
     const md = await doc.getMetadata();
     const info = md && md.info ? md.info : {};
+    about = { words: [info.Subject, info.Keywords].filter((x) => typeof x === 'string' && x.length < 400), lang: typeof info.Language === 'string' ? info.Language.toLowerCase().split(/[-_]/)[0] : '' };
     title = (info.Title || '').trim();
     author = (info.Author || '').trim();
     if (md && md.metadata) {
@@ -116,7 +120,7 @@ export async function readMeta(doc, fileName) {
   }
   const [pageW, pageH] = await usualShape(doc);
   const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
-  return { title, author, pages: doc.numPages, aspect: pageW / pageH, pageW, pageH, coverAspect: vp.width / vp.height };
+  return { title, author, about, pages: doc.numPages, aspect: pageW / pageH, pageW, pageH, coverAspect: vp.width / vp.height };
 }
 
 /**
@@ -182,6 +186,7 @@ class RenderQueue {
     this.jobs = [];
     this.lanes = 1;
     this.running = new Map(); // lane → job
+    this.hold = null; // () => shall what comes next wait a little? (reader.open: a leaf is turning)
   }
   push(job) {
     // job: { key, priority, ahead?, run: async (lane) => any }
@@ -210,6 +215,8 @@ class RenderQueue {
     });
   }
   pump() {
+    clearTimeout(this.later);
+    if (this.jobs.length && this.hold && this.hold()) return void (this.later = setTimeout(() => this.pump(), 50));
     while (this.jobs.length && this.running.size < this.lanes) {
       this.jobs.sort((a, b) => a.priority - b.priority);
       const job = this.jobs.shift();

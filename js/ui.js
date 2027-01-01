@@ -55,8 +55,9 @@ export class UI {
     const on = (id, fn) => $(id).addEventListener('click', fn);
     on('rb-close', () => (this.app.lexicon.alone ? this.app.lexicon.putAway() : r().close()));
     on('dict-btn', () => (this.panelMode === 'dicts' ? this.closePanel() : this.openDictionaries()));
-    on('rb-prev', () => r().prev());
-    on('rb-next', () => r().next());
+    // (turned from the bar: that stays, there may be more to turn)
+    on('rb-prev', () => (r().prev(), this.pokeChrome()));
+    on('rb-next', () => (r().next(), this.pokeChrome()));
     on('rb-bookmark', () => r().toggleBookmark());
     on('rb-cartela', () => this.alternarCartela());
     on('rb-back', () => r().returnToFinger());
@@ -73,14 +74,16 @@ export class UI {
     on('rb-out', () => r().setZoom(r().zoomStep(1 / 1.25)));
     on('rb-in', () => r().setZoom(r().zoomStep(1.25)));
     on('rb-zoom', () => r().fullPage());
-    on('bar-name', () => {
+    on('bar-name', (e) => {
       if (this.app.reader.isOpen) this.openBook();
       else if (this.app.lexicon.alone) this.openDictionaries();
-      // (from the table a step back, and from a bookcase up into the folder it lies in)
-      else if (this.app.bookcase.open) this.app.bookcase.into(null);
+      // (from the table a step back, and from a bookcase up into the folder that was touched)
+      else if (this.app.bookcase.open) this.app.bookcase.upTo(e.target.closest('[data-up]')?.dataset.up);
+      else if (this.shelfTip) this.app.putAway([this.app.currentMeta()]);
       else this.app.bookcase.stepBack();
     });
     on('case-btn', () => this.app.bookcase.toggle());
+    on('keep-btn', () => this.app.keepAsShelves());
     on('flag-tip', () => this.flagTipGo && this.flagTipGo());
     on('outra', () => r().outraPagina());
 
@@ -242,14 +245,30 @@ export class UI {
 
   // ------------------------------------------------------------------ the bar
   /** In a bookcase, the name of the shelf you are at stands in the bar, and the folders on it down to the book in front: [shelf, folder …]. */
-  setShelfName(names) {
+  /** tip: where the new book in front would belong; a tap on it, and it goes there. */
+  setShelfName(names, tip = '') {
     this.shelfName = names || [];
+    this.shelfTip = tip;
     this.syncName();
   }
 
   /** You stand before the bookcase, or at the table. */
   setCase(on) {
     $('case-btn').setAttribute('aria-pressed', String(on));
+    // (an arrangement you only look at can be made your own)
+    $('keep-btn').hidden = !on || ['none', 'shelves'].includes(this.app.group);
+    if (this.keepAsked && $('keep-btn').hidden) this.hideToast(); // (something else was chosen: no answer needed any more)
+    this.syncInfo();
+  }
+  /** “i” tells of one book; before the bookcase there is one only when it is drawn out of its row. */
+  syncInfo() {
+    const { app } = this;
+    if (!app.bookcase?.open) return void ($('details-btn').disabled = !app.metas.length);
+    const m = app.meantMeta();
+    $('details-btn').disabled = !m;
+    if (this.panelMode !== 'details' || m?.id === this.detailsOf) return;
+    if (m) this.openDetails(m);
+    else this.closePanel();
   }
 
   syncName() {
@@ -259,13 +278,29 @@ export class UI {
     const el = $('bar-name');
     // (too long: what lies between goes first, then where it begins; the folder itself is always said)
     const path = Array.isArray(name) ? name.filter(Boolean) : name ? [name] : [];
-    const ways = path.length > 2 ? [path, [path[0], '…', ...path.slice(-2)], [path[0], '…', path[path.length - 1]], ['…', path[path.length - 1]]] : [path];
+    const last = path.length - 1;
+    const all = path.map((_, i) => i);
+    const ways = path.length > 2 ? [all, [0, '…', last - 1, last], [0, '…', last], ['…', last]] : [all];
     el.hidden = !path.length;
+    // (before the bookcase each of them is a folder to go up into; else all of it is one thing to touch)
+    const steps = !this.reading && !this.consulting && this.app.bookcase?.open;
+    const tip = this.shelfTip && !m && !this.consulting ? this.shelfTip : '';
     for (const w of ways) {
-      el.textContent = w.join(' › ');
-      if (el.scrollWidth <= el.clientWidth + 1) break;
+      if (steps) {
+        // (what was left out: the deepest of it)
+        el.replaceChildren(...w.flatMap((i, k) => [...(k ? [' › '] : []), Object.assign(document.createElement('button'), { type: 'button', textContent: i === '…' ? i : path[i] })]));
+        [...el.children].forEach((b, k) => {
+          b.dataset.up = w[k] === '…' ? w[k + 1] - 1 : w[k];
+          b.setAttribute('aria-label', tr('Up to {0}', path[b.dataset.up]));
+        });
+      } else {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: w.map((i) => (i === '…' ? i : path[i])).join(' › ') });
+        if (tip) b.append(Object.assign(document.createElement('i'), { textContent: ` → ${tip}` }));
+        el.replaceChildren(b);
+      }
+      if (el.scrollWidth <= el.clientWidth + 1 && el.lastElementChild && el.lastElementChild.scrollWidth <= el.lastElementChild.clientWidth + 1) break;
     }
-    el.setAttribute('aria-label', path.join(', '));
+    el.setAttribute('aria-label', tip ? tr('Put it away: {0}', tip) : path.join(', '));
     this.syncFinder();
     $('type-btn').hidden = !(m && m.text);
     nameIt($('now-btn'), this.reading ? tr('Contents and notes') : tr('All books'));
@@ -275,7 +310,8 @@ export class UI {
 
   setCount(n) {
     $('empty').hidden = n > 0;
-    for (const id of ['details-btn', 'now-btn', 'find-btn', 'sort-btn', 'cesto-btn']) $(id).disabled = n === 0;
+    for (const id of ['now-btn', 'find-btn', 'sort-btn', 'cesto-btn']) $(id).disabled = n === 0;
+    this.syncInfo();
   }
 
   setTheme(theme) {
@@ -542,6 +578,16 @@ export class UI {
     this.toastT = setTimeout(() => t.classList.remove('on'), ms);
   }
 
+  /** While something is carried: what it is, and where it would go (doings.js says it again when it is done). */
+  carrying(sign) {
+    const t = $('toast');
+    this.taken && this.taken(false);
+    clearTimeout(this.toastT);
+    t.style.setProperty('--p', 0);
+    t.firstElementChild.innerHTML = `<span class="bin">${sign}</span>`;
+    t.classList.add('on');
+  }
+
   hideToast() {
     clearTimeout(this.toastT);
     this.taken && this.taken(false);
@@ -562,6 +608,8 @@ export class UI {
     });
     t.append(...buttons);
     t.classList.add('offer');
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => this.hideToast(), ms);
     return new Promise((done) => {
       this.taken = (yes) => {
         this.taken = null;
@@ -577,8 +625,8 @@ export class UI {
     });
   }
 
-  /** Something large was done (`sign` shows what, `name` says it): a moment to take it back. */
-  undoable(sign, name, undo) {
+  /** Something was done (`sign` shows what, `name` says it): a moment to take it back. back false: it was taken back, and can be done again. */
+  undoable(sign, name, undo, back = true) {
     const t = $('toast');
     this.toast('', 9000);
     const said = t.firstElementChild;
@@ -586,7 +634,7 @@ export class UI {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn';
-    setIcon(b, 'undo', tr('Bring back'));
+    setIcon(b, back ? 'undo' : 'redo', back ? tr('Bring back') : tr('Do it again'));
     t.append(b);
     t.classList.add('offer');
     this.taken = (yes) => {
@@ -598,8 +646,14 @@ export class UI {
       undo();
     };
     b.addEventListener('click', () => this.taken && this.taken(true));
+    // (its time runs from when it can be seen)
     clearTimeout(this.toastT);
-    this.toastT = setTimeout(() => this.hideToast(), 9000);
+    const mine = this.taken;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (this.taken !== mine) return;
+      clearTimeout(this.toastT);
+      this.toastT = setTimeout(() => this.hideToast(), back ? 9000 : 5000);
+    }));
   }
 
   nudge(which) {

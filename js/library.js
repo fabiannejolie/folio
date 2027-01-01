@@ -8,6 +8,7 @@ import { NUMS, pdfNames } from './text.js';
 import { chooseLook } from './textures.js';
 import { estreiaDoLivro } from './paper.js';
 import { bookDims } from './book3d.js';
+import { aboutIn, learn } from './facts.js';
 import { strokePolygons, strokeLook } from './ink.js';
 import { drawText, handReady } from './handtext.js';
 import { fromFor, leavesOf, realPage, startOf } from './leaves.js';
@@ -26,12 +27,13 @@ export function newId() {
  *   shelf, shelfName  put the new books on one of your shelves
  *   sectionFor(file)  their section on it (a folder's subfolder), or null
  *   onAdded(meta)     after each book is stored
+ *   news              they have no place yet (putaway.js)
  *   about             from the catalogue: { source, title, author, sure (what it says of the book counts more than the file) }
  * @returns {Promise<{added: object[], skipped: string[], failed: string[], known: {meta, file}[], twins: {meta, file}[]}>}
  *   known: files that were already in the library, with the book they are; twins: those that came twice just now, with the book the first
  *   of them has become, and when (at) it would have come here
  */
-export async function importFiles(files, existing, onProgress, { shelf = null, shelfName = null, order = null, sectionFor = null, onAdded = null, about = null } = {}) {
+export async function importFiles(files, existing, onProgress, { shelf = null, shelfName = null, order = null, sectionFor = null, onAdded = null, about = null, news = false } = {}) {
   const added = [];
   const skipped = [];
   const failed = [];
@@ -61,7 +63,7 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
           continue;
         }
         const { meta, pdf, cover, made } = await makeBook(file, buf, fp, (x) => onProgress && onProgress(i + x - 0.5, list.length, file.name));
-        Object.assign(meta, { addedAt: Date.now() + i, ...(about && { source: about.source }), ...(about && about.title && about.sure && { title: curly(about.title) }), ...(about && about.author && (about.sure || !meta.author) && { author: about.author }), shelf, shelfName, section: (shelf && sectionFor && sectionFor(file)) || null, ...(order != null ? { order: order + i } : {}) });
+        Object.assign(meta, { addedAt: Date.now() + i, ...(about && { source: about.source }), ...(about && about.title && about.sure && { title: curly(about.title) }), ...(about && about.author && (about.sure || !meta.author) && { author: about.author }), shelf, shelfName, section: (shelf && sectionFor && sectionFor(file)) || null, ...(news ? { fresh: true } : {}), ...(order != null ? { order: order + i } : {}) });
         await store.addBook(meta, pdf, cover, made);
         fresh.set(fp, meta);
         added.push(meta);
@@ -118,8 +120,10 @@ export async function importFiles(files, existing, onProgress, { shelf = null, s
         shelf,
         shelfName,
         section: (shelf && sectionFor && sectionFor(file)) || null,
+        ...(news ? { fresh: true } : {}),
         ...(order != null ? { order: order + i } : {}),
       };
+      if (m.about) learn(meta, { sub: aboutIn(m.about.words), lang: m.about.lang }, 'file');
       if (avesso) Object.assign(meta, { rtl: true, cut: 1, spread: leavesOf(m.pages), nums: { v: NUMS, labels: await doc.getPageLabels() } });
       else if (analysis.text) meta.cut = 1; // (should you want it on the outside, it is still there to read)
       else if (look.coverMode === 'image') meta.cut = await coverCut(doc).catch(() => undefined);
@@ -182,7 +186,6 @@ export async function makeBook(file, buf, fingerprint, step) {
   const doc = await openPdf(made.pdf);
   try {
     const m = await readMeta(doc, file.name);
-    const id = newId();
     const title = made.about.title || m.title;
     // its own cover, or its title page for want of one (the board is stamped then)
     let own = await coverOf(made);
@@ -192,6 +195,7 @@ export async function makeBook(file, buf, fingerprint, step) {
     const analysis = analyseCover(cover);
     const coverBlob = await canvasToBlob(cover, 'image/jpeg', 0.88);
     cover.width = cover.height = 1;
+    const id = newId();
     const meta = {
       id,
       title,
@@ -219,6 +223,9 @@ export async function makeBook(file, buf, fingerprint, step) {
       text: saidOf(made, choice),
       ...(made.rtl ? { rtl: true } : {}),
     };
+    const { series, subjects = [], lang } = made.about;
+    learn(meta, { series, sub: aboutIn(subjects), lang }, 'file');
+    for (const k of ['series', 'subjects']) delete meta.text[k]; // (they are known now)
     meta.spread = startOf(meta);
     await namePages(meta, doc);
     return { meta, pdf, cover: coverBlob, made: { src, srcName: file.name, map: made.map } };

@@ -89,16 +89,16 @@ export async function restoreBackup({ parts, lib }, metas, step = () => {}) {
   const res = { added: [], joined: 0, lost: [], settings: false, marked: [] };
   const shelves = loadShelves();
   const shelfOf = new Map(); // the backup's shelf → the one here
-  const shelfFor = (id, name) => {
+  const shelfFor = (id, name, all = {}) => {
     if (!id) return null;
     if (!shelfOf.has(id)) {
       let s = shelves.find((x) => x.id === id) || shelves.find((x) => name && x.name === name);
-      if (!s) shelves.push((s = { id, name: name || tr('Shelf') }));
+      if (!s) shelves.push((s = { ...all, id, name: name || tr('Shelf') })); // (with the names it had, and its empty folders)
       shelfOf.set(id, s);
     }
     return shelfOf.get(id);
   };
-  if (fresh) for (const s of lib.shelves || []) if (s && s.id) shelfFor(s.id, s.name);
+  if (fresh) for (const s of lib.shelves || []) if (s && s.id) shelfFor(s.id, s.name, s);
   const here = new Map(metas.filter((m) => m.fingerprint).map((m) => [m.fingerprint, m]));
   const ids = new Set(metas.map((m) => m.id));
   let i = 0;
